@@ -1,0 +1,47 @@
+# Workflow check on the reference construction raster: 36 installations to Dornum.
+# Hypothetical destination: gas-network node used as a CO2 transport end point; no CO2
+# export, injection or storage capacity is implied.
+
+[scenario]
+name = "reference_raster_dornum"
+cost_raster = "data/construction_raster_reference.tif"   # construction raster of Yeates et al. (2024)
+sink = "803013"
+
+[scenario.emitters]
+path = "data/emitters_clinker.csv"   # 36 clinker installations, mean emissions 2015-2017
+id = "number"
+x = "lon_used"
+y = "lat_used"
+crs = "EPSG:4326"
+supply = "em_mean"                   # t CO2/yr
+query = ""
+
+[scenario.sinks]
+path = "data/sinks.csv"
+id = "node_id"
+x = "x_epsg31468"
+y = "y_epsg31468"
+crs = "EPSG:31468"
+
+[cost]
+b = 441912.0
+price_factor = 1.36
+density = 900.0
+velocity = 3.0
+
+[routing]
+invalid_cells = "block"
+neighbours = 14
+max_snap_distance = 2000.0
+cycle_area_limit = 50e6
+cycle_min_nodes = 3
+cycle_max_nodes = 6
+
+[optimisation]
+method = "a+b"
+initial_tree = "length"
+b_radius = 3
+a_time_limit = 600.0
+b_time_limit = 60.0
+b_max_evaluations = 3000000
+b_max_trees_per_path = 200000

@@ -1,0 +1,37 @@
+cff-version: 1.2.0
+message: >-
+  If you use this software, please cite the article describing the method, and the
+  software itself.
+title: "pipeline-routing: geographical pipeline routing and flow-dependent network optimisation"
+type: software
+version: 0.1.0
+authors:
+  - family-names: Yeates
+    given-names: Christopher
+keywords:
+  - pipeline routing
+  - least-cost path
+  - network optimisation
+  - CO2 transport
+abstract: >-
+  Python package for construction cost surfaces, least-cost pipeline routing on raster
+  graphs, candidate network construction, flow-dependent minimum-cost tree optimisation
+  and pipeline construction cost assessment for point-to-sink transport networks.
+preferred-citation:
+  type: article
+  authors:
+    - family-names: Yeates
+      given-names: Christopher
+    - family-names: Abdelshafy
+      given-names: Ali
+    - family-names: Schmidt-Hattenberger
+      given-names: Cornelia
+    - family-names: Walther
+      given-names: Grit
+  title: "Industrial CO2 transport in Germany: Comparison of pipeline routing scenarios"
+  journal: International Journal of Greenhouse Gas Control
+  volume: 137
+  start: 104225
+  year: 2024
+  month: 9
+  doi: 10.1016/j.ijggc.2024.104225

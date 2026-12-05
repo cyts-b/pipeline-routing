@@ -149,6 +149,7 @@ def scenario_inputs(
     sel = sk[sk["id"] == str(scn["sink"])]
     if len(sel) != 1:
         raise ValueError(f"sink {scn['sink']!r} not found in the sink table")
+    meta["sink"] = str(scn["sink"])
     meta["n_emitters"] = len(em)
     meta["total_supply_t_per_year"] = float(em["supply"].sum())
     return raster, em, sel.iloc[0], meta

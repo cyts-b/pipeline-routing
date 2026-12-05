@@ -181,7 +181,7 @@ def test_budget_termination_returns_valid_tree(reference_networks_b):
     rec = reference_networks_b[-1]
     g = graph_from_record(rec)
     full = optimise_network(g, rec["sink"])
-    # initial A phase truncated: B is not run, convergence is not claimed
+    # initial A stage truncated: B is not run, convergence is not claimed
     r = optimise_network(g, rec["sink"], config=OptimisationConfig(a_max_evaluations=500))
     assert r.stop_reason_a == "evaluation_limit" and not r.a_converged
     assert r.stop_reason_b == "not_run_a_not_converged" and not r.search_converged
@@ -189,7 +189,7 @@ def test_budget_termination_returns_valid_tree(reference_networks_b):
     assert r.final_cost <= r.initial_cost
     assert r.evaluations_a == 500
     assert network_cost(r.final_tree, rec["sink"]) == pytest.approx(r.final_cost, rel=1e-12)
-    # B phase truncated by evaluations
+    # B stage truncated by evaluations
     r = optimise_network(g, rec["sink"], config=OptimisationConfig(b_max_evaluations=1000))
     assert r.a_converged and r.stop_reason_b == "evaluation_limit" and not r.search_converged
     assert r.evaluations_b == 1000

@@ -167,9 +167,9 @@ def plot_convergence(results: dict[str, OptimisationResult], ax=None):
         ev, c = [0], [r.initial_cost]
         offset = {"A": 0, "B": r.evaluations_a}
         for h in r.history[1:]:
-            ph = h["phase"]
-            base = offset.get(ph, r.evaluations_a)
-            ev.append(base + h["evaluations_in_phase"])
+            st = h["stage"]
+            base = offset.get(st, r.evaluations_a)
+            ev.append(base + h["evaluations_in_stage"])
             c.append(h["cost"])
         ev.append(r.evaluations)
         c.append(r.final_cost)

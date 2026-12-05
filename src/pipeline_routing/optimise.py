@@ -593,7 +593,7 @@ class OptimisationResult:
     """Result of :func:`optimise_network`.
 
     Costs are in the cost model currency. ``a_gain`` is the reduction achieved by the
-    initial Algorithm A phase; ``b_gain`` the further reduction of the Algorithm B phase
+    initial Algorithm A stage; ``b_gain`` the further reduction of the Algorithm B stage
     (including Algorithm A moves resumed after B moves); ``multistart_gain`` the further
     reduction from additional starts.
     """
@@ -700,7 +700,7 @@ def _to_graph(P: _Problem, T: _Tree) -> nx.Graph:
 
 
 def _run_a(
-    S: _Search, T: _Tree, budget: _Budget, hist: list, phase: str, t_ref: float
+    S: _Search, T: _Tree, budget: _Budget, hist: list, stage: str, t_ref: float
 ) -> tuple[_Tree, int, str]:
     """Algorithm A to convergence within the budget. Returns (tree, moves, stop reason)."""
     moves = 0
@@ -711,21 +711,21 @@ def _run_a(
             if ex.best is not None:
                 T = _apply(S.P, T, ex.best)
                 moves += 1
-                hist.append(_hrec(phase, "A", T.cost, budget, t_ref))
+                hist.append(_hrec(stage, "A", T.cost, budget, t_ref))
             return T, moves, ex.reason
         if mv is None:
             return T, moves, "converged"
         T = _apply(S.P, T, mv)
         moves += 1
-        hist.append(_hrec(phase, "A", T.cost, budget, t_ref))
+        hist.append(_hrec(stage, "A", T.cost, budget, t_ref))
 
 
-def _hrec(phase: str, kind: str, cost: float, budget: _Budget, t_ref: float) -> dict[str, Any]:
+def _hrec(stage: str, kind: str, cost: float, budget: _Budget, t_ref: float) -> dict[str, Any]:
     return {
-        "phase": phase,
+        "stage": stage,
         "move": kind,
         "cost": cost,
-        "evaluations_in_phase": budget.evals,
+        "evaluations_in_stage": budget.evals,
         "time_s": time.perf_counter() - t_ref,
     }
 
@@ -770,7 +770,7 @@ def optimise_network(
         T = _Tree(P, [(P.index[u], P.index[v]) for u, v in es])
     T_init = T
     hist: list[dict[str, Any]] = [
-        {"phase": "initial", "move": "", "cost": T.cost, "evaluations_in_phase": 0, "time_s": 0.0}
+        {"stage": "initial", "move": "", "cost": T.cost, "evaluations_in_stage": 0, "time_s": 0.0}
     ]
 
     budget_a = _Budget(cfg.a_time_limit, cfg.a_max_evaluations)

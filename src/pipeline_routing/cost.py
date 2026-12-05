@@ -21,7 +21,7 @@ publication, because candidate networks contain many junction nodes that split o
 physical pipeline into several segments.
 
 The diameter follows from the transported mass flow at a constant flow velocity and
-fluid density (defaults 3 m/s and 900 kg/m3, liquid or dense-phase CO2 at about
+fluid density (defaults 3 m/s and 900 kg/m3, CO2 in the liquid or dense state at about
 100 bar and 15 degC):
 
     D = sqrt(4 * m / (pi * rho * v)),     m = q * 1000 / (365 * 86400)

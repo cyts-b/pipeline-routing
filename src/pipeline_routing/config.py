@@ -57,7 +57,7 @@ class OptimisationConfig:
             ``relative_tolerance * cost``. The default 1e-12 is three to four orders of
             magnitude above the rounding error of incremental cost differences (~1e-16
             relative), so pure rounding noise and exact ties are never accepted.
-        a_time_limit, a_max_evaluations: Budget of the initial Algorithm A phase.
+        a_time_limit, a_max_evaluations: Budget of the initial Algorithm A stage.
         b_radius: Hop radius of the Algorithm B neighbourhood (fixed rule).
         b_targets: ``"all"`` nodes or only ``"supply"`` nodes as path targets.
         b_neighbourhood: ``"fixed"`` radius or bounded ``"growing"`` radius.
@@ -65,8 +65,8 @@ class OptimisationConfig:
             grows from 1 until at least ``b_min_targets`` supply nodes (other than the
             source) are inside, but never beyond ``b_max_radius``.
         b_path_weight: Weight of the shortest paths inserted by Algorithm B.
-        b_time_limit, b_max_evaluations: Budget of the Algorithm B phase, including
-            Algorithm A moves resumed during that phase.
+        b_time_limit, b_max_evaluations: Budget of the Algorithm B stage, including
+            Algorithm A moves resumed during that stage.
         b_max_trees_per_path: Cap on the spanning trees evaluated per inserted path.
         b_skip_redundant: Skip trees that keep at most one inserted edge. These are the
             current tree or single exchanges already covered by a converged Algorithm A,
