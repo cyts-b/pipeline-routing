@@ -149,8 +149,11 @@ class RoutingConfig:
         fallback_cost: Cost multiplier of invalid cells under ``"fallback"``.
         neighbours: Number of nearest neighbours (Euclidean) for which least-cost paths
             are proposed per terminal; capped at ``n - 1``.
-        max_snap_distance: Maximum distance (m) from a terminal to the centre of the valid
-            cell it is snapped to. Terminals farther away raise an error.
+        max_snap_distance: Maximum distance (m) from a terminal to the centre of the
+            passable cell it is assigned to. Terminals outside the passable coverage are
+            relocated to the nearest passable cell only within this distance; farther
+            terminals raise an error. Relocation distances are reported as omitted
+            connection length.
         cycle_area_limit: Small cycles with an enclosed node-polygon area below this limit
             (m^2) are pruned.
         cycle_min_nodes, cycle_max_nodes: Size range (nodes) of prunable cycles.
@@ -166,7 +169,7 @@ class RoutingConfig:
     invalid_cells: str = "block"
     fallback_cost: float = 100.0
     neighbours: int = 14
-    max_snap_distance: float = 5_000.0
+    max_snap_distance: float = 2_000.0
     cycle_area_limit: float = 50e6
     cycle_min_nodes: int = 3
     cycle_max_nodes: int = 6
