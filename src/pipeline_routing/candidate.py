@@ -180,19 +180,6 @@ def _polygon_area(pts: list[tuple[float, float]]) -> float:
     return abs(s) / 2.0
 
 
-def _ordered_cycle(g: nx.Graph, cyc: list[int]) -> list[int] | None:
-    k = len(cyc)
-    if all(g.has_edge(cyc[i], cyc[(i + 1) % k]) for i in range(k)):
-        return cyc
-    sub = g.subgraph(cyc)
-    try:
-        edges = nx.find_cycle(sub)
-    except nx.NetworkXNoCycle:
-        return None
-    order = [e[0] for e in edges]
-    return order if len(order) == k else None
-
-
 def _canonical(g: nx.Graph) -> nx.Graph:
     h = nx.Graph()
     h.add_nodes_from(sorted(g.nodes(data=True), key=lambda t: t[0]))
@@ -251,10 +238,10 @@ def prune_candidate_graph(
 ) -> tuple[nx.Graph, dict[str, Any]]:
     """Remove small cycles, dangling junction branches and degree-2 junctions.
 
-    Each round: compute a minimum cycle basis (routed length weights; deterministic for the
-    canonically ordered graph); for cycle sizes ``min_nodes..max_nodes`` in increasing order
-    and cycles in increasing area, remove the longest edge of every cycle whose node-polygon
-    area (m^2) is below ``area_limit`` and whose edges are all still present; then remove
+    Each round: enumerate all simple cycles with ``min_nodes..max_nodes`` nodes; for cycle
+    sizes in increasing order and cycles in increasing node-polygon area (ties by node ids),
+    remove the longest edge (ties by edge ids) of every cycle whose area (m^2) is below
+    ``area_limit`` and whose edges are all still present; then remove
     non-terminal leaves repeatedly and contract non-terminal degree-2 nodes. Rounds repeat
     until nothing changes or ``max_rounds`` is reached. Removing an edge of an intact cycle
     never disconnects the graph, so terminal connectivity is preserved.
@@ -268,20 +255,15 @@ def prune_candidate_graph(
     while rounds < max_rounds:
         rounds += 1
         changed = False
-        basis = nx.minimum_cycle_basis(g, weight="length")
         by_size: dict[int, list[tuple[float, list[int]]]] = {}
-        for cyc in basis:
-            if not (min_nodes <= len(cyc) <= max_nodes):
+        for cyc in nx.simple_cycles(g, length_bound=max_nodes):
+            if len(cyc) < min_nodes:
                 continue
-            oc = _ordered_cycle(g, cyc)
-            if oc is None:
-                continue
-            area = _polygon_area([_xy(raster, n) for n in oc]) * u * u
-            by_size.setdefault(len(oc), []).append((area, oc))
+            area = _polygon_area([_xy(raster, n) for n in cyc]) * u * u
+            if area < area_limit:
+                by_size.setdefault(len(cyc), []).append((area, cyc))
         for size in sorted(by_size):
-            for area, oc in sorted(by_size[size], key=lambda t: (t[0], sorted(t[1]))):
-                if area >= area_limit:
-                    break
+            for _area, oc in sorted(by_size[size], key=lambda t: (t[0], sorted(t[1]))):
                 es = [(oc[i], oc[(i + 1) % len(oc)]) for i in range(len(oc))]
                 if not all(g.has_edge(*e) for e in es):
                     continue
