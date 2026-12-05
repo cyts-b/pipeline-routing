@@ -160,7 +160,7 @@ def merge_paths(
     g = nx.Graph()
     g.add_nodes_from(sorted(key))
     split = 0
-    for (a, b), alts in sorted(chains.items()):
+    for _pair, alts in sorted(chains.items()):
         alts.sort(key=lambda c: (path_length(rgraph.raster, c), c))
         _add_chain(g, rgraph, alts[0])
         for c in alts[1:]:

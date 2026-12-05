@@ -294,7 +294,8 @@ def snap_points(rgraph: RasterGraph, x, y, max_distance: float = math.inf) -> Sn
     if bad.any():
         raise ValueError(
             f"{int(bad.sum())} point(s) are more than {max_distance} m from the nearest "
-            f"passable cell (largest distance {dist.max():.0f} m): indices {np.nonzero(bad)[0][:10].tolist()}"
+            f"passable cell (largest distance {dist.max():.0f} m): "
+            f"indices {np.nonzero(bad)[0][:10].tolist()}"
         )
     return SnapResult(rows, cols, dist, moved)
 
