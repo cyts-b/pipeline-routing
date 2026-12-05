@@ -1,0 +1,59 @@
+# Construction cost surface for Germany (EPSG:31468, 600 m grid).
+# Multipliers: Yeates et al. (2024), Table 4 (protected areas x10, pipelines >= 350 mm).
+# Paths are relative to this file's data directory.
+
+[surface]
+base = "population_class_600m.tif"   # Zensus 2011 classes -1, 1-6; NoData outside coverage
+base_exponent = 2.0                   # class squared: 1, 4, 9, 16, 25, 36; class -1 -> 1
+vector = "layers.gpkg"
+slope_dn = "slope_dn_600m.tif"        # EU-DEM slope DN, slope = arccos(DN/250), DN 0 = NoData
+
+[surface.slope]
+method = "relative_dn"                # linear in DN between observed min and max DN
+factor_min = 1.0
+factor_max = 20.0
+nodata_values = [0]
+missing = "invalid"
+
+[[surface.layers]]
+name = "existing_pipelines"
+sources = ["pipelines"]
+multiplier = 0.25
+filters = [
+    { column = "VIRTUAL", op = "!=", value = 1 },
+    { column = "DIAMETER", op = ">=", value = 350 },
+]
+
+[[surface.layers]]
+name = "railways"
+sources = ["ne_railroads"]
+multiplier = 3.0
+filters = [{ column = "natlscale", op = ">", value = 5 }]
+
+[[surface.layers]]
+name = "roads"
+sources = ["ne_roads"]
+multiplier = 3.0
+filters = [{ column = "type", op = "in", value = ["Major Highway", "Secondary Highway"] }]
+
+[[surface.layers]]
+name = "rivers"
+sources = ["ne_rivers_europe", "ne_rivers_lake_centerlines", "transitional_waters"]
+multiplier = 10.0
+
+[[surface.layers]]
+name = "lakes"
+sources = ["ne_lakes_europe", "ne_lakes"]
+multiplier = 10.0
+
+[[surface.layers]]
+name = "protected_areas"
+sources = ["protected_areas"]
+multiplier = 10.0
+filters = [{ column = "DESIGNATE", op = "!=", value = "National Park" }]
+
+[[surface.layers]]
+name = "national_parks"
+sources = ["protected_areas"]
+multiplier = 30.0
+filters = [{ column = "DESIGNATE", op = "==", value = "National Park" }]
