@@ -1,20 +1,20 @@
-# German clinker demonstration: 36 installations to Dornum (North Sea landfall).
+# German demonstration: 36 cement clinker installations to Zevenaar/Elten (Dutch border).
 # Hypothetical destination: gas-network node used as a CO2 transport end point; no CO2
 # export, injection or storage capacity is implied.
 
 [scenario]
-name = "dornum"
-surface = "surface.toml"          # cost surface built from the packaged layers (approved defaults)
-sink = "803013"
+name = "clinker_zevenaar_elten"
+surface = "surface.toml"
+sink = "400003"
 
 [scenario.emitters]
-path = "data/emitters_clinker.csv"   # 36 clinker installations, mean emissions 2015-2017
+path = "data/emitters_cement_lime.csv"   # 81 cement clinker and lime installations (DEHSt)
 id = "number"
 x = "lon_used"
 y = "lat_used"
 crs = "EPSG:4326"
-supply = "em_mean"                   # t CO2/yr
-query = ""
+supply = "em_mean"                       # mean verified emissions 2015-2017, t CO2/yr
+query = 'activity == "Production of cement clinker"'
 
 [scenario.sinks]
 path = "data/sinks.csv"

@@ -138,3 +138,38 @@ def test_cli_help_and_example_outside_repository(tmp_path):
     s = json.loads((tmp_path / "ex" / "summary.json").read_text())
     assert s["multistart"]["final_cost"] <= s["a"]["final_cost"]
     assert s["a+b"]["final_cost"] <= s["a"]["final_cost"]
+
+
+def test_regional_scenario(tmp_path):
+    """Regional pre-assignment: every emitter in exactly one region, consistent totals."""
+    from pipeline_routing.synthetic import synthetic_sinks
+
+    r = synthetic_cost_raster()
+    t = synthetic_terminals(r)
+    save_cost_raster(r, tmp_path / "cost.tif")
+    em = [dict(id=i, x=x, y=y, q=q) for i, x, y, q in zip(t.ids, t.x, t.y, t.supply, strict=True)]
+    pd.DataFrame(em[:-1]).to_csv(tmp_path / "emitters.csv", index=False)
+    sinks = synthetic_sinks(r)
+    pd.DataFrame([dict(id=s, x=x, y=y) for s, x, y in sinks]).to_csv(
+        tmp_path / "sinks.csv", index=False
+    )
+    ids = [s for s, _, _ in sinks]
+    (tmp_path / "s.toml").write_text(
+        '[scenario]\nname = "reg"\ncost_raster = "cost.tif"\n'
+        f"regional_sinks = {json.dumps(ids)}\n"
+        '[scenario.emitters]\npath = "emitters.csv"\nid = "id"\nx = "x"\ny = "y"\n'
+        'crs = "EPSG:3035"\nsupply = "q"\n'
+        '[scenario.sinks]\npath = "sinks.csv"\nid = "id"\nx = "x"\ny = "y"\ncrs = "EPSG:3035"\n'
+    )
+    res = run_scenario(tmp_path / "s.toml", tmp_path / "out")
+    assigned = [e for g in res.clustering.groups.values() for e in g]
+    assert sorted(assigned) == sorted(t.ids[:-1])
+    assert res.total_cost == pytest.approx(
+        sum(w.optimisation.final_cost for w in res.regions.values())
+    )
+    for sid, w in res.regions.items():
+        assert w.candidate.terminal_nodes[sid] == w.candidate.sink
+        assert (tmp_path / "out" / sid / "summary.json").exists()
+    s = json.loads((tmp_path / "out" / "summary.json").read_text())
+    assert "not a global multi-sink optimum" in s["method"]
+    assert main(["run", str(tmp_path / "s.toml"), "--out", str(tmp_path / "cli")]) == 0

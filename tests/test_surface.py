@@ -135,3 +135,37 @@ def test_numeric_filters():
     )
     s = build_cost_surface(np.ones((10, 10)), T, CRS, [(spec, pipes)])
     assert s.metadata["layers"][0]["features"] == 1
+
+
+def test_raster_mask_layer_equals_vector_layer(tmp_path):
+    """A mask raster gives the same surface as the vector layer it was rasterised from."""
+    import rasterio
+
+    from pipeline_routing.surface import build_cost_surface_from_config, rasterise_layer
+
+    base = np.ones((10, 10))
+    poly = gpd.GeoDataFrame(geometry=[box(150, 250, 620, 780)], crs=CRS)
+    mask = rasterise_layer(poly, T, base.shape, CRS)
+    vec = build_cost_surface(base, T, CRS, [(LayerSpec("p", ["x"], 10.0), poly)])
+    ras = build_cost_surface(
+        base, T, CRS, [(LayerSpec("p", raster="m.tif", multiplier=10.0), mask.astype(float))]
+    )
+    np.testing.assert_array_equal(vec.raster.values, ras.raster.values)
+    # through the configuration loader (aligned rasters on disk)
+    prof = dict(driver="GTiff", height=10, width=10, count=1, crs=CRS, transform=T)
+    with rasterio.open(tmp_path / "base.tif", "w", dtype="float32", **prof) as ds:
+        ds.write(base.astype("float32"), 1)
+    with rasterio.open(tmp_path / "m.tif", "w", dtype="uint8", **prof) as ds:
+        ds.write(mask.astype("uint8"), 1)
+    table = {
+        "base": "base.tif",
+        "base_exponent": 1.0,
+        "layers": [{"name": "p", "raster": "m.tif", "multiplier": 10.0}],
+    }
+    s = build_cost_surface_from_config(table, tmp_path)
+    np.testing.assert_array_equal(s.raster.values, vec.raster.values)
+    assert s.metadata["layers"][0]["cells_touched_in_domain"] == int(mask.sum())
+    with pytest.raises(ValueError, match="raster layer"):
+        LayerSpec("p", ["x"], 2.0, raster="m.tif")
+    with pytest.raises(ValueError, match="needs vector sources"):
+        LayerSpec("p", multiplier=2.0)

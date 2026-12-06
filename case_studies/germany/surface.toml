@@ -1,5 +1,6 @@
 # Construction cost surface for Germany (EPSG:31468, 600 m grid).
 # Multipliers: Yeates et al. (2024), Table 4 (protected areas x10, pipelines >= 350 mm).
+# Overlapping layers multiply cumulatively.
 # Paths are relative to this file's data directory.
 
 [surface]
@@ -47,13 +48,11 @@ sources = ["ne_lakes_europe", "ne_lakes"]
 multiplier = 10.0
 
 [[surface.layers]]
-name = "protected_areas"
-sources = ["protected_areas"]
+name = "protected_areas"                # CDDA designations other than national parks
+raster = "protected_areas_600m.tif"     # mask from the unsimplified polygons (all cells touched)
 multiplier = 10.0
-filters = [{ column = "DESIGNATE", op = "!=", value = "National Park" }]
 
 [[surface.layers]]
-name = "national_parks"
-sources = ["protected_areas"]
+name = "national_parks"                 # CDDA designation "National Park"
+raster = "national_parks_600m.tif"
 multiplier = 30.0
-filters = [{ column = "DESIGNATE", op = "==", value = "National Park" }]

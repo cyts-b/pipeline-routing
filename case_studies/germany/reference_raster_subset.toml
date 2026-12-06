@@ -1,20 +1,21 @@
-# Workflow check on the reference construction raster: installations >= 0.8 Mt/yr to Dornum.
+# Quick workflow check: clinker installations >= 0.8 Mt/yr to Dornum on the construction
+# raster of Yeates et al. (2024).
 # Hypothetical destination: gas-network node used as a CO2 transport end point; no CO2
 # export, injection or storage capacity is implied.
 
 [scenario]
 name = "reference_raster_subset"
-cost_raster = "data/construction_raster_reference.tif"   # construction raster of Yeates et al. (2024)
+cost_raster = "data/construction_raster_reference.tif"
 sink = "803013"
 
 [scenario.emitters]
-path = "data/emitters_clinker.csv"   # 36 clinker installations, mean emissions 2015-2017
+path = "data/emitters_cement_lime.csv"   # 81 cement clinker and lime installations (DEHSt)
 id = "number"
 x = "lon_used"
 y = "lat_used"
 crs = "EPSG:4326"
-supply = "em_mean"                   # t CO2/yr
-query = "em_mean >= 800000"
+supply = "em_mean"                       # mean verified emissions 2015-2017, t CO2/yr
+query = 'activity == "Production of cement clinker" and em_mean >= 800000'
 
 [scenario.sinks]
 path = "data/sinks.csv"

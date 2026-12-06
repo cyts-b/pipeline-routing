@@ -137,11 +137,27 @@ def cmd_optimise(a) -> None:
 
 
 def cmd_run(a) -> None:
-    from .workflow import load_scenario, run_scenario
+    from .workflow import RegionalResult, load_scenario, run_scenario
 
     _, cfg, _ = load_scenario(a.scenario)
     _apply_overrides(cfg, a)
     w = run_scenario(a.scenario, a.out, cfg)
+    if isinstance(w, RegionalResult):
+        for sid, r in w.regions.items():
+            print(f"region {sid}: {len(w.clustering.groups[sid])} emitters")
+            _print_summary(r.optimisation)
+        print(
+            json.dumps(
+                {
+                    "total_cost": w.total_cost,
+                    "empty_regions": [s for s, g in w.clustering.groups.items() if not g],
+                    "timings_s": w.timings,
+                    "peak_memory_mb": w.peak_memory_mb,
+                },
+                indent=1,
+            )
+        )
+        return
     _print_summary(w.optimisation)
     print(json.dumps({"timings_s": w.timings, "peak_memory_mb": w.peak_memory_mb}, indent=1))
     if a.figures:

@@ -20,24 +20,36 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def test_scenarios_share_inputs():
-    """The three sink scenarios differ only in the sink."""
+@pytest.mark.parametrize("group", ["clinker", "cement_lime"])
+def test_scenarios_share_inputs(group):
+    """The three sink scenarios of a group differ only in the sink."""
     loaded = {
-        s: load_scenario(CASE / f"{s}.toml")[0] for s in ("dornum", "zevenaar_elten", "lubmin")
+        s: load_scenario(CASE / f"{group}_{s}.toml") for s in ("dornum", "zevenaar_elten", "lubmin")
     }
-    sinks = {s: scn.pop("sink") for s, scn in loaded.items()}
-    for scn in loaded.values():
+    sinks = {s: v[0].pop("sink") for s, v in loaded.items()}
+    for scn, _, _ in loaded.values():
         scn.pop("name", None)
-    a, b, c = loaded.values()
+    (a, ca, _), (b, cb, _), (c, cc, _) = loaded.values()
     assert a == b == c
+    assert ca.to_dict() == cb.to_dict() == cc.to_dict()
     assert sorted(sinks.values()) == ["400003", "803013", "813115"]
 
 
-def test_emitter_table():
-    scn, _, base = load_scenario(CASE / "reference_raster_dornum.toml")
+@pytest.mark.parametrize(
+    ("name", "n", "total"),
+    [
+        ("reference_raster_clinker_dornum", 36, 19_648_451.67),
+        ("cement_lime_dornum", 81, 28_459_146.0),
+    ],
+)
+def test_emitter_table(name, n, total):
+    scn, _, base = load_scenario(CASE / f"{name}.toml")
+    if "surface" in scn:  # avoid building the surface: check points on the reference raster
+        scn = {**scn, "cost_raster": "data/construction_raster_reference.tif"}
+        del scn["surface"]
     raster, em, sink, meta = scenario_inputs(scn, base)
-    assert meta["n_emitters"] == 36
-    assert meta["total_supply_t_per_year"] == pytest.approx(19_648_451.67, abs=1)
+    assert meta["n_emitters"] == n
+    assert meta["total_supply_t_per_year"] == pytest.approx(total, abs=1)
     valid = raster.valid_mask()
     r, c = raster.cell_index(np.asarray(em["x"]), np.asarray(em["y"]))
     assert valid[r, c].all()
@@ -60,3 +72,21 @@ def test_reference_raster_subset_run(tmp_path):
     summary = json.loads((tmp_path / "summary.json").read_text())
     assert summary["scenario"]["n_emitters"] == 6
     assert summary["scenario"]["sink"] == "803013"
+
+
+def test_surface_masks_and_layers():
+    """Packaged surface inputs: aligned rasters and the expected protected-area masks."""
+    import rasterio
+
+    shapes = set()
+    for f in (
+        "population_class_600m.tif",
+        "slope_dn_600m.tif",
+        "protected_areas_600m.tif",
+        "national_parks_600m.tif",
+    ):
+        with rasterio.open(CASE / "data" / f) as ds:
+            shapes.add((ds.transform, ds.width, ds.height, ds.crs.to_epsg()))
+            if "600m.tif" in f and ("protected" in f or "parks" in f):
+                assert int((ds.read(1) > 0).sum()) > 0
+    assert len(shapes) == 1

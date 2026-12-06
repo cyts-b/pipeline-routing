@@ -16,19 +16,6 @@
   "vector_clip_margin_m": 20000.0
  },
  "layers": {
-  "boundary": {
-   "source": "gadm36_DEU_0.shp",
-   "source_sha256": "758683a5037a1812f8baf603886260820080d8ce8f897ca6e0a311f7ae33f07b",
-   "crs": "EPSG:4326",
-   "features_in_bbox": 1,
-   "features_written": 1,
-   "clip_bounds_source_crs": [
-    4.941092085131651,
-    46.94766656091809,
-    15.662289769933945,
-    55.296502392828664
-   ]
-  },
   "pipelines": {
    "source": "pipelines.shp",
    "source_sha256": "eccab9b68636bfe85f8569e66168c64502b4cc519c3af2a0ca9cb19d014817d4",
@@ -41,40 +28,6 @@
     4733000.0,
     6129800.0
    ]
-  },
-  "protected_areas": {
-   "source": "cdda_v15.shp",
-   "source_sha256": "556867d8a393e45bf459350a98b0b63bfa3524ef5adc9b461563d85380aaea00",
-   "crs": "EPSG:3035",
-   "features_in_bbox": 23394,
-   "features_written": 23394,
-   "clip_bounds_source_crs": [
-    3998170.7709262897,
-    2656114.172404658,
-    4705820.328350171,
-    3584863.4809827423
-   ],
-   "simplification": {
-    "tolerance_m": 1000.0,
-    "crs_of_tolerance": "EPSG:3035",
-    "method": "GeoSeries.simplify (topology preserving) then buffer(0)",
-    "vertices_before": 14675959,
-    "vertices_after": 618885,
-    "features_before": 23394,
-    "features_after": 23394,
-    "mask_cells_national_parks": {
-     "full_detail": 39229,
-     "simplified": 38628,
-     "only_full_detail": 1345,
-     "only_simplified": 744
-    },
-    "mask_cells_other_protected": {
-     "full_detail": 567476,
-     "simplified": 544863,
-     "only_full_detail": 37877,
-     "only_simplified": 15264
-    }
-   }
   },
   "transitional_waters": {
    "source": "Transitional_waters.shp",
@@ -166,6 +119,19 @@
     15.662289769933945,
     55.296502392828664
    ]
+  },
+  "ne_countries": {
+   "source": "ne_10m_admin_0_countries.shp",
+   "source_sha256": "a7e8841ff463e6b222e261218ea502429c711838a0cc4b77a175821219a5762a",
+   "crs": "EPSG:4326",
+   "features_in_bbox": 12,
+   "features_written": 12,
+   "clip_bounds_source_crs": [
+    4.941092085131651,
+    46.94766656091809,
+    15.662289769933945,
+    55.296502392828664
+   ]
   }
  },
  "rasters": {
@@ -236,6 +202,30 @@
    ],
    "dn_zero_inside_census": 0
   },
+  "protected_areas_600m.tif": {
+   "source": "cdda_v15.shp",
+   "source_sha256": "556867d8a393e45bf459350a98b0b63bfa3524ef5adc9b461563d85380aaea00",
+   "source_crs": "EPSG:3035",
+   "features": 23394,
+   "vertices": 14675959,
+   "method": "unsimplified polygons (make_valid), all_touched rasterisation onto the grid",
+   "designation_column": "DESIGNATE",
+   "selection": "DESIGNATE != 'National Park'",
+   "selected_features": 23351,
+   "cells": 567476
+  },
+  "national_parks_600m.tif": {
+   "source": "cdda_v15.shp",
+   "source_sha256": "556867d8a393e45bf459350a98b0b63bfa3524ef5adc9b461563d85380aaea00",
+   "source_crs": "EPSG:3035",
+   "features": 23394,
+   "vertices": 14675959,
+   "method": "unsimplified polygons (make_valid), all_touched rasterisation onto the grid",
+   "designation_column": "DESIGNATE",
+   "selection": "DESIGNATE == 'National Park'",
+   "selected_features": 43,
+   "cells": 39229
+  },
   "construction_raster_reference.tif": {
    "source": "Final_raster_8.tif",
    "source_sha256": "5d1785e561654a48ea82a28c9627c86149eac3ab7503fc4f27086722d32594bc",
@@ -256,13 +246,24 @@
   }
  },
  "tables": {
-  "emitters_clinker.csv": {
+  "emitters_cement_lime.csv": {
    "source_sha256": "81ab81bfcae0c7ae7790f784e5c17892799d7c53214fa744ee544edfc507e6b5",
-   "rows": 36,
-   "total_em_mean_t_per_year": 19648451.666666668,
+   "rows": 81,
+   "total_em_mean_t_per_year": 28459146.0,
+   "by_activity": {
+    "Production of cement clinker": {
+     "rows": 36,
+     "total_em_mean_t_per_year": 19648451.666666668
+    },
+    "production of lime": {
+     "rows": 45,
+     "total_em_mean_t_per_year": 8810694.333333334
+    }
+   },
    "location_basis_counts": {
-    "plant site (validated: postcode+operator+town)": 34,
-    "postcode centroid (pgeocode/GeoNames)": 2
+    "postcode centroid (pgeocode/GeoNames)": 42,
+    "plant site (validated: postcode+operator+town)": 38,
+    "postcode centroid (site identity not established: postcode only)": 1
    }
   },
   "sinks.csv": {
@@ -275,17 +276,25 @@
    "bytes": 3256460,
    "sha256": "b8390336b8ecc5ea8e63b27cf5cc735515f4042248e6811e999e764b1ee3c93d"
   },
-  "emitters_clinker.csv": {
-   "bytes": 14372,
-   "sha256": "fe7e08cfe121252619feafe14767e7a7130969e4b417ec89447b6bd22a820297"
+  "emitters_cement_lime.csv": {
+   "bytes": 25413,
+   "sha256": "d4d285c9a788c254501aed7fe94ca74cf7b07782d43194867b2afc14d6c56f63"
   },
   "layers.gpkg": {
-   "bytes": 23863296,
-   "sha256": "fe4166773fa0effe0fa3d5b1f6d200324f5f97abb2435241bb4365d9e8bc0c91"
+   "bytes": 4206592,
+   "sha256": "1b40a9c9d2fb922234122128caaaf711fbe4a6e0a3f3b6169f37c804161bfdc7"
+  },
+  "national_parks_600m.tif": {
+   "bytes": 7720,
+   "sha256": "b2ced35e83ed2dabbdaa9c93cd0bd7478dbc4f8aff61dc63f45c4271ab561eac"
   },
   "population_class_600m.tif": {
    "bytes": 149584,
    "sha256": "816084b10af1f5cb57c9089c239e3bf949716444c0f5ad6401bd232a73536b95"
+  },
+  "protected_areas_600m.tif": {
+   "bytes": 91108,
+   "sha256": "44fc5ea805c06c5ba7754cfa4cceb031bad2ebf1f2254daf667812c857494dda"
   },
   "sinks.csv": {
    "bytes": 1590,

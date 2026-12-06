@@ -13,9 +13,15 @@ Outputs (written to ``--out``):
   0 = NoData/fill), nearest-neighbour resampling of the 25 m tiles onto the routing grid.
 * ``layers.gpkg``  vector layers clipped to the routing grid extent plus a margin, in
   their source coordinate reference systems with all source attributes.
+* ``protected_areas_600m.tif``, ``national_parks_600m.tif``  masks (uint8, 1 = touched)
+  of nationally designated areas (CDDA) other than national parks and of national parks,
+  rasterised onto the routing grid from the unsimplified polygons (all cells touched).
+  The masks are exact for the routing grid, whereas the full-detail polygons (about
+  15 million vertices) are not needed by the demonstration.
 * ``construction_raster_reference.tif``  the construction cost raster of the original study
   (EPSG:31468, 600 m), losslessly recompressed and unchanged in value and georeferencing.
-* ``emitters_clinker.csv``, ``sinks.csv``  demonstration emitters and destinations.
+* ``emitters_cement_lime.csv``, ``sinks.csv``  demonstration emitters (cement clinker and
+  lime installations) and destinations.
 * ``preparation_log.json``  inputs, checksums, processing steps and feature counts.
 
 Routing grid: EPSG:31468 (DHDN / 3-degree Gauss-Krueger zone 4), 600 m cells, north-up,
@@ -52,6 +58,7 @@ NE_LAYERS = {
     "ne_lakes": "ne_10m_lakes.shp",
     "ne_roads": "ne_10m_roads.shp",
     "ne_railroads": "ne_10m_railroads.shp",
+    "ne_countries": "ne_10m_admin_0_countries.shp",
 }
 
 
@@ -91,9 +98,6 @@ def clip_vector(path: Path, log: dict, name: str) -> gpd.GeoDataFrame:
     return gdf
 
 
-PROTECTED_SIMPLIFY_M = 1000.0
-
-
 def _mask(gdf: gpd.GeoDataFrame, chunk: int = 500) -> np.ndarray:
     """all_touched mask on the routing grid, rasterised in chunks to bound memory."""
     out = np.zeros(GRID_SHAPE, dtype=bool)
@@ -110,44 +114,6 @@ def _mask(gdf: gpd.GeoDataFrame, chunk: int = 500) -> np.ndarray:
     return out
 
 
-def simplify_protected_areas(gdf: gpd.GeoDataFrame, log: dict) -> gpd.GeoDataFrame:
-    """Simplify CDDA polygons with the 1000 m tolerance of the original preprocessing
-    (Douglas-Peucker with topology preservation, then buffer(0)) and record the effect on
-    the rasterised 600 m masks (all_touched) of national parks and other protected areas."""
-    import shapely
-
-    simp = gdf.copy()
-    parts = [
-        gdf.geometry.iloc[k : k + 2000].simplify(PROTECTED_SIMPLIFY_M).buffer(0)
-        for k in range(0, len(gdf), 2000)
-    ]
-    simp["geometry"] = pd.concat(parts)
-    simp = simp[~simp.geometry.is_empty]
-    rec = log["layers"]["protected_areas"]
-    rec["simplification"] = {
-        "tolerance_m": PROTECTED_SIMPLIFY_M,
-        "crs_of_tolerance": str(gdf.crs),
-        "method": "GeoSeries.simplify (topology preserving) then buffer(0)",
-        "vertices_before": int(shapely.get_num_coordinates(gdf.geometry.values).sum()),
-        "vertices_after": int(shapely.get_num_coordinates(simp.geometry.values).sum()),
-        "features_before": len(gdf),
-        "features_after": len(simp),
-    }
-    for label, sel in (
-        ("national_parks", lambda d: d["DESIGNATE"] == "National Park"),
-        ("other_protected", lambda d: d["DESIGNATE"] != "National Park"),
-    ):
-        full = _mask(gdf[sel(gdf)])
-        red = _mask(simp[sel(simp)])
-        rec["simplification"][f"mask_cells_{label}"] = {
-            "full_detail": int(full.sum()),
-            "simplified": int(red.sum()),
-            "only_full_detail": int((full & ~red).sum()),
-            "only_simplified": int((red & ~full).sum()),
-        }
-    return simp
-
-
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument(
@@ -157,7 +123,6 @@ def main() -> None:
     ap.add_argument("--natural-earth-dir", type=Path, required=True)
     ap.add_argument("--cdda", type=Path, required=True, help="cdda_v15.shp")
     ap.add_argument("--wise", type=Path, required=True, help="Transitional_waters.shp")
-    ap.add_argument("--gadm", type=Path, required=True, help="gadm36_DEU_0.shp")
     ap.add_argument("--slope-tiles", type=Path, nargs="+", required=True)
     ap.add_argument("--reference-raster", type=Path, required=True)
     ap.add_argument("--emitters", type=Path, required=True)
@@ -267,17 +232,44 @@ def main() -> None:
     if gpkg.exists():
         gpkg.unlink()
     layers = {
-        "boundary": a.gadm,
         "pipelines": a.kunz_dir / "pipelines.shp",
-        "protected_areas": a.cdda,
         "transitional_waters": a.wise,
         **{k: a.natural_earth_dir / v for k, v in NE_LAYERS.items()},
     }
     for name, path in layers.items():
         gdf = clip_vector(path, log, name)
-        if name == "protected_areas":
-            gdf = simplify_protected_areas(gdf, log)
         gdf.to_file(gpkg, layer=name, driver="GPKG", engine="pyogrio")
+
+    # protected areas: masks from the unsimplified polygons
+    cdda = clip_vector(a.cdda, log, "protected_areas")
+    del log["layers"]["protected_areas"]
+    import shapely
+
+    rec = {
+        "source": a.cdda.name,
+        "source_sha256": sha256(a.cdda),
+        "source_crs": str(cdda.crs),
+        "features": len(cdda),
+        "vertices": int(shapely.get_num_coordinates(cdda.geometry.values).sum()),
+        "method": "unsimplified polygons (make_valid), all_touched rasterisation onto the grid",
+        "designation_column": "DESIGNATE",
+    }
+    for fname, sel in (
+        ("protected_areas_600m.tif", cdda["DESIGNATE"] != "National Park"),
+        ("national_parks_600m.tif", cdda["DESIGNATE"] == "National Park"),
+    ):
+        m = _mask(cdda[sel])
+        with rasterio.open(out / fname, "w", dtype="uint8", nodata=None, **tif) as ds:
+            ds.write(m.astype("uint8"), 1)
+        log["rasters"][fname] = {
+            **rec,
+            "selection": "DESIGNATE != 'National Park'"
+            if fname.startswith("protected")
+            else "DESIGNATE == 'National Park'",
+            "selected_features": int(sel.sum()),
+            "cells": int(m.sum()),
+        }
+    del cdda
 
     # reference raster (values and georeferencing unchanged)
     with rasterio.open(a.reference_raster) as src:
@@ -308,15 +300,20 @@ def main() -> None:
 
     # emitters and sinks
     em = pd.read_csv(a.emitters, dtype={"number": str, "postcode": str})
-    em = em[em["activity"].str.lower().str.contains("clinker")].copy()
-    em.to_csv(out / "emitters_clinker.csv", index=False)
+    if em["number"].duplicated().any() or em["em_mean"].isna().any():
+        raise ValueError("emitter table: duplicate identifiers or missing emissions")
+    em.to_csv(out / "emitters_cement_lime.csv", index=False)
     sk = pd.read_csv(a.sinks, dtype={"node_id": str})
     sk.to_csv(out / "sinks.csv", index=False)
     log["tables"] = {
-        "emitters_clinker.csv": {
+        "emitters_cement_lime.csv": {
             "source_sha256": sha256(a.emitters),
             "rows": len(em),
             "total_em_mean_t_per_year": float(em["em_mean"].sum()),
+            "by_activity": {
+                k: {"rows": int(len(g)), "total_em_mean_t_per_year": float(g["em_mean"].sum())}
+                for k, g in em.groupby("activity")
+            },
             "location_basis_counts": em["location_basis"].value_counts().to_dict(),
         },
         "sinks.csv": {"source_sha256": sha256(a.sinks), "rows": len(sk)},

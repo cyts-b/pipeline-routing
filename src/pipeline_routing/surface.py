@@ -168,31 +168,42 @@ def slope_factor(
 
 @dataclass
 class LayerSpec:
-    """A rasterised multiplier layer.
+    """A multiplier layer: rasterised vector features or a mask raster on the grid.
 
     Attributes:
         name: Label.
-        sources: Layer names in the vector dataset (merged into one mask).
+        sources: Layer names in the vector dataset (merged into one mask). Empty for a
+            raster layer.
         multiplier: Cost multiplier for touched cells.
         filters: Conditions ``{"column", "op", "value"}`` combined with AND. ``op`` is one
             of ``==, !=, in, not_in, >, >=, <, <=``; comparisons coerce the column to
             numbers (non-numeric values fail the condition).
         all_touched: Rasterisation rule (see module docstring).
         simplify: Optional simplification tolerance in the source CRS units.
+        raster: Optional path of a mask raster aligned with the base grid, used instead of
+            vector sources: cells with a finite value > 0 belong to the layer. Useful for
+            masks rasterised once from detailed geometries.
     """
 
     name: str
-    sources: list[str]
-    multiplier: float
+    sources: list[str] = field(default_factory=list)
+    multiplier: float = 1.0
     filters: list[dict[str, Any]] = field(default_factory=list)
     all_touched: bool = True
     simplify: float | None = None
+    raster: str | None = None
 
     def __post_init__(self) -> None:
         if not (math.isfinite(self.multiplier) and self.multiplier > 0):
             raise ValueError(f"layer {self.name!r}: multiplier must be positive")
         if isinstance(self.sources, str):
             self.sources = [self.sources]
+        if self.raster is not None and (self.sources or self.filters or self.simplify):
+            raise ValueError(
+                f"layer {self.name!r}: a raster layer takes no sources, filters or simplify"
+            )
+        if self.raster is None and not self.sources:
+            raise ValueError(f"layer {self.name!r}: needs vector sources or a raster")
 
 
 def _apply_filters(gdf, filters: list[dict[str, Any]]):
@@ -267,8 +278,9 @@ def build_cost_surface(
     Args:
         base: Base raster on the target grid (for example population classes).
         transform, crs: Georeferencing of the target grid (projected CRS).
-        layers: Pairs ``(LayerSpec, GeoDataFrame)``; the GeoDataFrame holds the merged
-            source features of the layer (any CRS).
+        layers: Pairs ``(LayerSpec, data)``: a GeoDataFrame with the merged source
+            features of the layer (any CRS), or an array on the target grid whose cells
+            with a finite value > 0 form the layer mask.
         slope_dn: Optional slope digital numbers on the target grid.
         slope: Slope factor settings.
         base_exponent: Exponent applied to the base values.
@@ -297,17 +309,24 @@ def build_cost_surface(
         "layers": [],
         "overlap_rule": "multipliers of overlapping layers multiply cumulatively",
     }
-    for spec, gdf in layers or []:
-        g = _apply_filters(gdf, spec.filters) if spec.filters else gdf
-        n = len(g)
-        if spec.simplify:
-            g = g.copy()
-            g["geometry"] = (
-                g.geometry.simplify(spec.simplify).buffer(0)
-                if g.geom_type.str.contains("Polygon").any()
-                else g.geometry.simplify(spec.simplify)
-            )
-        mask = rasterise_layer(g, transform, shape, crs, spec.all_touched)
+    for spec, data in layers or []:
+        if isinstance(data, np.ndarray):
+            if data.shape != shape:
+                raise ValueError(f"layer {spec.name!r}: mask shape {data.shape} != {shape}")
+            with np.errstate(invalid="ignore"):
+                mask = np.isfinite(data) & (data > 0)
+            n = None
+        else:
+            g = _apply_filters(data, spec.filters) if spec.filters else data
+            n = len(g)
+            if spec.simplify:
+                g = g.copy()
+                g["geometry"] = (
+                    g.geometry.simplify(spec.simplify).buffer(0)
+                    if g.geom_type.str.contains("Polygon").any()
+                    else g.geometry.simplify(spec.simplify)
+                )
+            mask = rasterise_layer(g, transform, shape, crs, spec.all_touched)
         c[mask & domain] *= spec.multiplier
         meta["layers"].append(
             {**asdict(spec), "features": n, "cells_touched_in_domain": int((mask & domain).sum())}
@@ -357,7 +376,8 @@ def build_cost_surface_from_config(table: dict[str, Any], base_dir: str | Path) 
 
     Keys: ``base`` (raster path), ``base_exponent``, ``vector`` (vector dataset path),
     ``slope_dn`` (optional raster path), ``[surface.slope]`` (:class:`SlopeConfig` fields)
-    and ``[[surface.layers]]`` (:class:`LayerSpec` fields). Paths are relative to
+    and ``[[surface.layers]]`` (:class:`LayerSpec` fields; vector layers need ``vector``,
+    raster layers give ``raster``). Paths are relative to
     ``base_dir``. All rasters must share the base grid.
     """
     import geopandas as gpd
@@ -382,9 +402,21 @@ def build_cost_surface_from_config(table: dict[str, Any], base_dir: str | Path) 
             ) != crs:
                 raise ValueError("slope raster is not aligned with the base raster")
             dn = ds.read(1).astype(float)
-    layers = []
+    layers: list[tuple[LayerSpec, Any]] = []
     for spec_d in table.get("layers", []):
         spec = LayerSpec(**spec_d)
+        if spec.raster is not None:
+            with rasterio.open(base_dir / spec.raster) as ds:
+                if (ds.transform, (ds.height, ds.width)) != (
+                    transform,
+                    shape,
+                ) or CRS.from_user_input(ds.crs) != crs:
+                    raise ValueError(f"layer {spec.name!r}: raster is not aligned with the base")
+                m = ds.read(1).astype(float)
+                if ds.nodata is not None:
+                    m[m == ds.nodata] = np.nan
+            layers.append((spec, m))
+            continue
         parts = [
             gpd.read_file(base_dir / table["vector"], layer=s).to_crs(crs)
             if not spec.simplify
