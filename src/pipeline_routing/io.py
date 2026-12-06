@@ -127,6 +127,8 @@ def _line(raster: CostRaster | None, g: nx.Graph, u, v, d):
             line = LineString(xy[::-1])
         return line
     a, b = g.nodes[u], g.nodes[v]
+    if not all(k in n for n in (a, b) for k in ("x", "y")):
+        return None  # graph without node coordinates: tables only, no geometry
     return LineString([(a["x"], a["y"]), (b["x"], b["y"])])
 
 

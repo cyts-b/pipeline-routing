@@ -173,3 +173,37 @@ def test_regional_scenario(tmp_path):
     s = json.loads((tmp_path / "out" / "summary.json").read_text())
     assert "not a global multi-sink optimum" in s["method"]
     assert main(["run", str(tmp_path / "s.toml"), "--out", str(tmp_path / "cli")]) == 0
+
+
+def test_cli_optimise_graph_without_coordinates(tmp_path):
+    """A plain node-link graph (no coordinates, no cells) can be optimised and evaluated."""
+    data = {
+        "directed": False,
+        "multigraph": False,
+        "graph": {},
+        "sink": "S",
+        "nodes": [
+            {"id": "S", "supply": 0},
+            {"id": "E1", "supply": 1.2e6},
+            {"id": "E2", "supply": 0.8e6},
+            {"id": "J", "supply": 0},
+        ],
+        "edges": [
+            {"source": "S", "target": "J", "length": 42000},
+            {"source": "J", "target": "E1", "length": 18000},
+            {"source": "J", "target": "E2", "length": 25000},
+            {"source": "E1", "target": "E2", "length": 30000},
+        ],
+    }
+    p = tmp_path / "graph.json"
+    p.write_text(json.dumps(data))
+    assert main(["optimise", str(p), "--out", str(tmp_path / "out")]) == 0
+    tree, sink = read_candidate_graph(tmp_path / "out" / "final_tree.json")
+    assert sink == "S" and tree.number_of_edges() == 3 and nx.is_tree(tree)
+    edges = pd.read_csv(tmp_path / "out" / "optimised_edges.csv")
+    assert (edges["flow_t_per_year"] > 0).sum() == 3
+    out = tmp_path / "evaluation.json"
+    assert main(["evaluate", str(tmp_path / "out" / "final_tree.json"), "--out", str(out)]) == 0
+    ev = json.loads(out.read_text())
+    assert ev["total_supply_t_per_year"] == pytest.approx(2.0e6)
+    assert ev["total_cost"] == pytest.approx(edges["cost"].sum())

@@ -121,7 +121,7 @@ def cmd_candidate(a) -> None:
 
 def cmd_optimise(a) -> None:
     from .config import WorkflowConfig, load_config
-    from .io import export_results, read_candidate_graph, to_json
+    from .io import export_results, read_candidate_graph, write_candidate_graph
     from .optimise import optimise_network
 
     cfg = load_config(a.config) if a.config else WorkflowConfig()
@@ -129,10 +129,8 @@ def cmd_optimise(a) -> None:
     g, sink = read_candidate_graph(a.candidate)
     res = optimise_network(g, sink, cfg.cost, cfg.optimisation)
     export_results(a.out, None, res, None, {"config": cfg.to_dict()})
-    to_json(
-        {"sink": sink, "edges": [list(e) for e in res.final_tree.edges]},
-        Path(a.out) / "final_tree.json",
-    )
+    # node-link JSON of the final tree, readable by `evaluate` and `read_candidate_graph`
+    write_candidate_graph(res.final_tree, Path(a.out) / "final_tree.json", sink)
     _print_summary(res)
 
 
