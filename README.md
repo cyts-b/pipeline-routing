@@ -1,201 +1,207 @@
 # pipeline-routing
 
 Geographical pipeline routing, candidate network construction, flow-dependent network
-optimisation and construction cost assessment for point-to-sink transport networks
-(for example CO₂ collection networks).
+optimisation and construction cost assessment for point-to-sink transport networks, for
+example CO₂ collection networks.
 
-The package implements the method of
+The package implements and extends the method of
 
 > Yeates, C., Abdelshafy, A., Schmidt-Hattenberger, C., Walther, G. (2024).
 > Industrial CO₂ transport in Germany: Comparison of pipeline routing scenarios.
 > *International Journal of Greenhouse Gas Control* 137, 104225.
 > https://doi.org/10.1016/j.ijggc.2024.104225
 
-for arbitrary regions: any projected cost raster, any set of emitters and one sink per
-network. See [`CITATION.cff`](CITATION.cff) for how to cite the software.
+for arbitrary regions: any projected cost raster (or the layers to build one), any set of
+emitters and one sink per network.
 
-## Method
+![German cement and lime network](docs/figures/fig06_cement_lime_networks.png)
+*Optimised networks for 81 German cement clinker and lime installations to three
+hypothetical destinations (line width ∝ inner diameter). See
+[docs/case_study_germany.md](docs/case_study_germany.md).*
 
-1. **Cost surface** (`surface`): a raster of dimensionless construction-cost multipliers,
-   either supplied directly or built from a base raster (for example population class,
-   raised to an exponent), cumulative multipliers of rasterised vector layers (protected
-   areas, existing pipelines, roads, railways, rivers, lakes, …) and a slope factor.
-2. **Least-cost routing** (`raster`, `routing`): the raster becomes a sparse
-   8-neighbour graph whose edge weight is the mean multiplier of the two cells times the
-   physical step length (unit: multiplier × m). Each terminal is connected to its *k*
-   nearest terminals (default 14, deduplicated) by Dijkstra least-cost paths. Invalid
-   (NoData) cells are blocked by default.
-3. **Candidate network** (`candidate`): paths are merged at shared cells, short cycles
-   (3–6 nodes, enclosed area ≤ 50 km²) are pruned deterministically until no further
-   change, and degree-2 chains are contracted. Edges keep routed length, routing weight
-   and cell sequence; parallel alternatives are preserved.
-4. **Network optimisation** (`optimise`): a spanning tree of the candidate graph that
-   minimises the flow-dependent construction cost. Start: minimum spanning tree by routed
-   length. *Algorithm A*: steepest-descent edge exchanges along fundamental cycles.
-   *Algorithm B* (optional, on by default): inserts least-length paths of up to *r*
-   (default 3) edges between tree nodes and removes edges from the resulting cycles; A is
-   resumed after each accepted B move. Optional seeded *multi-start A*. All searches use
-   exact incremental cost evaluation (validated against full recomputation) and have time
-   and evaluation budgets; the stop reason of each stage is reported.
-5. **Cost model** (`cost`): annual capacity *q* (t/yr) gives the mass flow and, with
-   density ρ and velocity *v*, the inner diameter *D* = √(4ṁ / (πρv)). Cost per km:
-   *p* · (*a D²* + *b D* + *c*), default *a* = 996 820, *b* = 441 912, *c* = 223 522
-   (EUR/km, 2010), price factor *p* = 1.36, ρ = 900 kg/m³, *v* = 3 m/s, continuous
-   diameter. Edges without flow cost nothing. All parameters are configurable.
-6. **Regional pre-assignment** (`clustering`, optional): capacity-dependent Euclidean
-   assignment of emitters to several sinks. This is an approximate pre-assignment, not a
-   global multi-sink optimisation; each region is then designed as a single-sink network.
+## Capabilities
 
-Outputs include edge flows, diameters and costs, built length, marginal (stand-alone)
-cost per emitter, search statistics, timings and peak memory.
+- **Cost surfaces** from a base raster, multiplier layers (vector or mask rasters) and a
+  slope factor, or a user-supplied raster.
+- **Least-cost routing** on an 8-neighbour raster graph between each terminal and its *k*
+  nearest neighbours.
+- **Candidate networks**: merged routes with junctions, deterministic small-cycle pruning
+  and contraction.
+- **Network optimisation**: minimum-cost spanning tree under a concave, flow-dependent
+  pipeline cost (Algorithm A edge exchanges, Algorithm B path insertions, multi-start A),
+  with exact incremental evaluation and explicit time and evaluation budgets.
+- **Assessment**: flows, continuous diameters, construction cost, built length and
+  fixed-topology marginal cost per emitter; GeoPackage, CSV and JSON outputs.
+- **Several sinks**: one network per sink, or an approximate regional pre-assignment.
 
 ## Installation
 
 Requires Python ≥ 3.12 and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-uv sync                  # creates .venv with the locked dependencies
+git clone <repository-url> pipeline-routing && cd pipeline-routing
+uv sync                          # creates .venv with the locked dependencies
 uv run pipeline-routing --help
 ```
 
+As a library in another project: `uv add /path/to/pipeline-routing` (or `pip install
+/path/to/pipeline-routing`).
+
 ## Quick start
 
-A self-contained synthetic example (60 × 90 cells, 12 emitters) runs in a few seconds:
-
 ```bash
-uv run pipeline-routing example --out outputs/example
+uv run pipeline-routing example --out outputs/example            # synthetic, ~10 s
+uv run python case_studies/germany/run_case_study.py              # German scenarios, ~3 min
+uv run python figures/make_figures.py                             # documentation figures
 ```
 
-It writes the candidate network, optimised networks (A, A+B, multi-start), a regional
-pre-assignment to three sinks, figures and a summary into `outputs/example`.
+The synthetic example (60 × 90 cells, 12 emitters) writes the candidate network, networks
+optimised with A, A+B and multi-start, a three-sink regional pre-assignment, figures and a
+summary.
+
+## Workflow
+
+![Candidate network construction](docs/figures/fig03_candidate_construction.png)
+*From least-cost paths to the candidate graph (36 installations, regional window).*
+
+1. **Cost surface**: dimensionless multipliers per cell.
+   ![Cost surface](docs/figures/fig01_cost_surface.png)
+2. **Routing**: least-cost paths (weight = multiplier × step length).
+3. **Candidate graph**: merge, prune small cycles, contract.
+4. **Optimisation**: spanning tree minimising Σ length × *p*(*aD²* + *bD* + *c*), where
+   the diameter *D* follows from the flow.
+5. **Assessment** and export.
+
+Routing weight, physical length, construction cost, marginal capacity cost and heuristic
+quality are different quantities; [docs/methodology.md](docs/methodology.md) defines them.
 
 ## Command line
 
 | Command | Purpose |
 |---|---|
 | `pipeline-routing example --out DIR` | Synthetic demonstration |
-| `pipeline-routing surface CONFIG.toml --out FILE.tif [--data-dir DIR]` | Build a cost surface |
-| `pipeline-routing candidate SCENARIO.toml --out DIR` | Routing and candidate network only |
-| `pipeline-routing optimise CANDIDATE.json --out DIR` | Optimise a candidate graph (node-link JSON with `sink`) |
+| `pipeline-routing surface SURFACE.toml --out FILE.tif [--data-dir DIR]` | Build a cost surface |
+| `pipeline-routing candidate SCENARIO.toml --out DIR` | Routing and candidate graph only |
 | `pipeline-routing run SCENARIO.toml --out DIR [--figures]` | Full workflow |
-| `pipeline-routing evaluate NETWORK.json [--out FILE]` | Flows and cost of a given tree |
+| `pipeline-routing optimise GRAPH.json --out DIR [--config FILE]` | Optimise a given candidate graph |
+| `pipeline-routing evaluate TREE.json [--out FILE]` | Flows and cost of a given tree |
 
-Budgets can be overridden on the command line (`--a-time-limit`, `--b-time-limit`,
-`--b-max-evaluations`, `--method multistart`, …); `--no-limits` removes all budgets.
+Budgets and methods can be overridden: `--method a|a+b|multistart`, `--b-time-limit`,
+`--b-max-evaluations`, `--multistart-starts`, `--no-limits`, …
 
-### Scenario file
+A scenario file names the inputs and, optionally, the parameters:
 
 ```toml
 [scenario]
-name = "example"
-cost_raster = "cost.tif"          # or: surface = "surface.toml"
-sink = "S1"
+name = "my_case"
+cost_raster = "data/cost.tif"        # or: surface = "surface.toml"
+sink = "harbour"
 
 [scenario.emitters]
-path = "emitters.csv"
-id = "id"
+path = "data/emitters.csv"
+id = "plant_id"
 x = "lon"
 y = "lat"
-crs = "EPSG:4326"                 # transformed to the raster CRS
-supply = "t_per_year"
-query = ""                        # optional pandas query to select rows
+crs = "EPSG:4326"
+supply = "co2_t_per_year"
 
 [scenario.sinks]
-path = "sinks.csv"
-id = "id"
+path = "data/sinks.csv"
+id = "name"
 x = "x"
 y = "y"
-crs = "EPSG:3035"
+crs = "EPSG:25832"
 
-[cost]                            # optional; defaults as above
-[routing]                         # neighbours, invalid_cells, max_snap_distance, cycle_* …
-[optimisation]                    # method = "a" | "a+b" | "multistart", budgets, b_radius …
+[optimisation]
+method = "a+b"
+b_radius = 3
 ```
-
-Paths are relative to the scenario file. Unknown keys are rejected. The cost raster must
-be in a projected CRS with north-up, non-rotated cells. Terminals are snapped to the
-nearest valid cell; snap distances are reported, and a terminal farther than
-`max_snap_distance` from valid cells is reported as relocated with the omitted connection
-length.
-
-### Outputs of `run`
-
-`network.gpkg` (layers `nodes`, `candidate_edges`, `initial_tree`, `optimised_network`,
-`terminals`), `optimised_edges.csv`, `marginal_costs.csv`, `terminals.csv`,
-`candidate_graph.json` (node-link JSON), `summary.json` and, with `--figures`, PNG figures.
-Costs are in the cost model's currency unit, lengths in m, flows in t/yr, diameters in m.
 
 ## Python interface
 
 ```python
-from pipeline_routing import (
-    CostModel,
-    OptimisationConfig,
-    build_candidate_network,
-    build_raster_graph,
-    load_cost_raster,
-    optimise_network,
-)
+from pipeline_routing import Terminals, WorkflowConfig, load_cost_raster, run_workflow
+
+raster = load_cost_raster("data/cost.tif")
+terminals = Terminals(ids=["E1", "E2", "S"], x=[...], y=[...], supply=[1.2e6, 0.8e6, 0.0], sink="S")
+w = run_workflow(raster, terminals, WorkflowConfig(), out_dir="outputs/my_case")
+print(w.optimisation.final_cost, w.optimisation.search_converged)
 ```
 
-`run_scenario(path, out_dir)` runs a scenario file; `run_workflow(raster, terminals,
-config, out_dir)` runs the same steps on in-memory inputs. Every module and public
-function is documented in its docstring.
+`run_scenario(path, out_dir)` runs a scenario file. The individual steps
+(`build_cost_surface`, `build_raster_graph`, `build_candidate_network`,
+`optimise_network`, `evaluate_network`, `marginal_emitter_costs`,
+`assign_emitters_to_sinks`) are public and documented in their docstrings.
 
-## German case study
+## Optimisation
 
-`case_studies/germany/` contains a demonstration for 36 German cement clinker
-installations (mean verified emissions 2015–2017, about 19.6 Mt CO₂/yr) and three
-hypothetical destinations, each run as a separate single-sink network: Dornum (North Sea
-landfall), Zevenaar/Elten (Dutch border) and Lubmin (Baltic coast). The destinations are
+Algorithm A exchanges single edges until no exchange improves. Algorithm B inserts paths
+of up to *r* candidate edges (default 3) and re-breaks the closed cycles, then resumes A.
+Multi-start A repeats A from perturbed initial trees. Each stage has time and evaluation
+budgets (defaults: A 600 s; B 60 s, 3 × 10⁶ evaluations) and reports whether it converged
+or which limit stopped it.
+
+![Convergence](docs/figures/fig08_convergence.png)
+*Gap to the best objective found versus computation on the six German networks.*
+
+On the six German networks, B at radius 3 improved the A result in every case (0.02–0.8 %;
+up to 1.2 % with larger neighbourhoods given enough budget), and multi-start A found the
+cheapest network found by any search in every case (up to 2.0 % below A+B, equal to it in
+one case). All results are local optima. See [docs/optimisation.md](docs/optimisation.md) for the benchmarks and
+guidance on choosing a strategy.
+
+## German demonstration
+
+`case_studies/germany/` holds packaged data (8 MB; sources and attribution in
+[its README](case_studies/germany/data/README.md)) and scenarios for 36 cement clinker
+installations (19.6 Mt CO₂/yr) and for 81 cement clinker and lime installations
+(28.5 Mt CO₂/yr), each to three hypothetical destinations (Dornum, Zevenaar/Elten,
+Lubmin), plus a regional three-destination variant and a run on the construction cost
+raster of the 2024 publication.
+
+| Network (A+B, defaults) | Candidate edges | Built length | Investment | Per unit capacity |
+|---|---|---|---|---|
+| 36 installations → Dornum | 247 | 2 808 km | 1.48 bn EUR | 75 EUR per t/yr |
+| 36 installations → Zevenaar/Elten | 249 | 2 776 km | 1.42 bn EUR | 72 EUR per t/yr |
+| 36 installations → Lubmin | 250 | 3 005 km | 1.64 bn EUR | 84 EUR per t/yr |
+| 81 installations → Dornum | 485 | 4 064 km | 2.07 bn EUR | 73 EUR per t/yr |
+| 81 installations → Zevenaar/Elten | 477 | 3 938 km | 1.96 bn EUR | 69 EUR per t/yr |
+| 81 installations → Lubmin | 479 | 4 067 km | 2.25 bn EUR | 79 EUR per t/yr |
+
+Costs are pipeline investment only (2010 coefficients × 1.36). The destinations are
 gas-network nodes used as transport end points; no CO₂ export, injection or storage
-capacity is implied.
+capacity is implied. These are demonstrations of the software with the stated inputs; they
+are not a reproduction of the published results, whose inputs and settings differ.
 
-```bash
-uv run pipeline-routing run case_studies/germany/dornum.toml --out outputs/germany/dornum --figures
-uv run pipeline-routing run case_studies/germany/zevenaar_elten.toml --out outputs/germany/zevenaar_elten --figures
-uv run pipeline-routing run case_studies/germany/lubmin.toml --out outputs/germany/lubmin --figures
-uv run python case_studies/germany/compare_scenarios.py outputs/germany
-```
+## Documentation
 
-Each run takes about 16 s and below 1 GB of memory on a laptop. The three scenarios use
-the same cost surface (`surface.toml`), built from the packaged layers in
-`case_studies/germany/data/` (sources and attribution in its `README.md`;
-`prepare_data.py` regenerates them from the original downloads).
-`reference_raster_dornum.toml` uses the construction cost raster of the 2024 publication
-instead.
-
-Results with default settings (A+B; costs in EUR, 2010 coefficients × 1.36):
-
-| Sink | Network cost (bn) | Built length (km) | Candidate graph (nodes / edges) |
-|---|---|---|---|
-| Dornum | 1.49 | 2 854 | 202 / 281 |
-| Zevenaar/Elten | 1.44 | 2 891 | 203 / 282 |
-| Lubmin | 1.64 | 2 978 | 193 / 267 |
-| Dornum, publication raster | 1.43 | 2 699 | 197 / 274 |
-
-All searches converged within their budgets; Algorithm B found no further improvement
-after A in these instances. A multi-start search (10 starts) for Dornum found a tree
-0.35 % cheaper, so the A+B results are local optima. These figures are a demonstration of
-the software with the stated inputs and settings. They are not a reproduction of the
-results of the publication, whose inputs, emitter set and settings differ.
+| Document | Content |
+|---|---|
+| [docs/user_guide.md](docs/user_guide.md) | Own rasters, layers, emitters, sinks, candidate graphs and cost parameters |
+| [docs/configuration.md](docs/configuration.md) | Every configuration key and default |
+| [docs/methodology.md](docs/methodology.md) | Method, cost model, definitions, assumptions and limitations |
+| [docs/optimisation.md](docs/optimisation.md) | Algorithms A and B, neighbourhoods, multi-start, budgets, benchmarks |
+| [docs/case_study_germany.md](docs/case_study_germany.md) | German demonstration and results |
+| [docs/geographical_sensitivity.md](docs/geographical_sensitivity.md) | Sensitivity to geographic inputs and routing settings |
+| [docs/performance.md](docs/performance.md) | Runtime, memory and scaling |
+| [docs/figures.md](docs/figures.md) | All figures and how to reproduce them |
 
 ## Development
 
 ```bash
-uv run pytest            # unit, reference and regression tests
-uv run ruff check .
-uv run ruff format --check .
+uv run pytest                # unit, reference, regression and case-study tests
+uv run ruff check . && uv run ruff format --check .
+uv build                     # wheel and sdist
 ```
-
-`tests/data/` holds reference networks, rasters and clustering instances used to check
-the optimiser (including exhaustive optima of small instances), the routing and the
-pre-assignment.
 
 ## Limitations
 
-- Single sink per optimised network; multi-sink cases use the approximate pre-assignment.
-- Continuous diameters, no pressure or booster modelling, no operating costs.
-- Construction cost multipliers and the cost model are inputs; the defaults follow the
-  2024 publication and are not a cost estimate for a specific project.
-- The heuristics (A, B, multi-start) do not guarantee a global optimum.
+- One sink per optimised network; several sinks via separate networks or the approximate
+  regional pre-assignment.
+- Tree networks with continuous diameters; no pressure, booster or operating costs.
+- Multipliers and cost coefficients are inputs from the literature, not project estimates.
+- The optimisation heuristics return local optima; no global optimality is claimed.
+
+## Citation
+
+Please cite the article above and the software; see [CITATION.cff](CITATION.cff).
