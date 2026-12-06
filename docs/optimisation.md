@@ -100,7 +100,8 @@ found. All other entries converged.
 
 Objective in bn EUR. The Euclidean-length start gave the best A+B result on five of six
 networks. The choice of start changed the result by more than B at radius 3 did. Unit
-weights are worst; B gains most from them, but not enough to make them competitive.
+weights give the worst A result; B gains most from them (2–11 %), and on one network
+(81 → Lubmin, 2.2283) unit-weight A+B beats the Euclidean start.
 
 ### Multi-start A
 
