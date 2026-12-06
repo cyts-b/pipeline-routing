@@ -212,9 +212,7 @@ def run_regional_workflow(
     cfg = config or WorkflowConfig()
     t: dict[str, float] = {}
     t0 = time.perf_counter()
-    em = [
-        (str(r.id), float(r.x), float(r.y), float(r.supply)) for r in emitters.itertuples()
-    ]
+    em = [(str(r.id), float(r.x), float(r.y), float(r.supply)) for r in emitters.itertuples()]
     sk = [(str(r.id), float(r.x), float(r.y)) for r in sinks.itertuples()]
     cl = assign_emitters_to_sinks(em, sk, cfg.cost, candidate_pairs=candidate_pairs)
     t["assignment_s"] = time.perf_counter() - t0
