@@ -40,7 +40,7 @@ cycle_max_nodes = 6
 
 [optimisation]
 method = "a+b"
-initial_tree = "length"
+initial_tree = "euclidean"
 b_radius = 3
 a_time_limit = 600.0
 b_time_limit = 60.0

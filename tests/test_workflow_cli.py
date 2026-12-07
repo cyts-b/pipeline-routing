@@ -35,6 +35,11 @@ def test_config_parsing_and_validation(tmp_path):
         OptimisationConfig(b_max_evaluations=0)
     with pytest.raises(ValueError):
         OptimisationConfig(b_max_evaluations=1.5)
+    with pytest.raises(ValueError):
+        OptimisationConfig(initial_tree="straight")
+    for p in (-0.1, 1.0, 1.5):
+        with pytest.raises(ValueError):
+            OptimisationConfig(multistart_perturbation=p)
 
 
 def test_workflow_invariants_and_export(tmp_path):
@@ -197,7 +202,10 @@ def test_cli_optimise_graph_without_coordinates(tmp_path):
     }
     p = tmp_path / "graph.json"
     p.write_text(json.dumps(data))
-    assert main(["optimise", str(p), "--out", str(tmp_path / "out")]) == 0
+    with pytest.warns(UserWarning, match="using routed length"):  # no coordinates
+        assert main(["optimise", str(p), "--out", str(tmp_path / "out")]) == 0
+    summary = json.loads((tmp_path / "out" / "summary.json").read_text())
+    assert summary["optimisation"]["initial_tree_weight"] == "length"
     tree, sink = read_candidate_graph(tmp_path / "out" / "final_tree.json")
     assert sink == "S" and tree.number_of_edges() == 3 and nx.is_tree(tree)
     edges = pd.read_csv(tmp_path / "out" / "optimised_edges.csv")
@@ -207,3 +215,20 @@ def test_cli_optimise_graph_without_coordinates(tmp_path):
     ev = json.loads(out.read_text())
     assert ev["total_supply_t_per_year"] == pytest.approx(2.0e6)
     assert ev["total_cost"] == pytest.approx(edges["cost"].sum())
+
+
+def test_version_is_consistent(capsys):
+    import re
+    import tomllib
+    from importlib.metadata import version
+    from pathlib import Path
+
+    import pipeline_routing
+
+    root = Path(__file__).resolve().parents[1]
+    project = tomllib.loads((root / "pyproject.toml").read_text())["project"]["version"]
+    cff = re.search(r"^version: (\S+)$", (root / "CITATION.cff").read_text(), re.M).group(1)
+    assert pipeline_routing.__version__ == project == cff == version("pipeline-routing")
+    with pytest.raises(SystemExit):
+        main(["--version"])
+    assert capsys.readouterr().out.strip() == f"pipeline-routing {project}"

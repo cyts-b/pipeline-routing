@@ -50,7 +50,11 @@ class OptimisationConfig:
         method: ``"a"`` (Algorithm A only), ``"a+b"`` (Algorithm A, then Algorithm B with
             Algorithm A resumed after each successful B move) or ``"multistart"``
             (Algorithm A from several perturbed initial spanning trees).
-        initial_tree: Edge weight of the initial minimum spanning tree.
+        initial_tree: Edge weight of the initial minimum spanning tree: ``"euclidean"``
+            (straight-line distance between the edge's end nodes; default),
+            ``"length"`` (routed length), ``"routing_weight"`` or ``"unit"``. Only the
+            start is affected; the objective always uses the routed length. Graphs without
+            Euclidean information fall back to ``"length"`` with a warning.
         strategy: ``"steepest"`` (best improving move per pass) or ``"first"`` (first
             improving move in canonical order).
         relative_tolerance: A move is accepted only if it lowers the cost by more than
@@ -79,7 +83,7 @@ class OptimisationConfig:
     """
 
     method: str = "a+b"
-    initial_tree: str = "length"
+    initial_tree: str = "euclidean"
     strategy: str = "steepest"
     relative_tolerance: float = 1e-12
     a_time_limit: float | None = 600.0
@@ -96,7 +100,7 @@ class OptimisationConfig:
     b_skip_redundant: bool = True
     multistart_starts: int = 10
     multistart_seed: int = 0
-    multistart_perturbation: float = 0.3
+    multistart_perturbation: float = 0.5
     multistart_time_limit: float | None = 60.0
     multistart_max_evaluations: int | None = None
 

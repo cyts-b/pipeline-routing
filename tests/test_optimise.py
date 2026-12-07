@@ -21,11 +21,16 @@ from pipeline_routing.optimise import (
 REL = 1e-9
 
 
-def test_default_search_matches_reference_values(reference_networks):
+LENGTH_START = OptimisationConfig(initial_tree="length")
+
+
+def test_routed_length_start_matches_reference_values(reference_networks):
+    """Reference values of A+B from the routed-length minimum spanning tree."""
     for rec in reference_networks:
         g = graph_from_record(rec)
         exp = rec["expected"]["default_search"]
-        res = optimise_network(g, rec["sink"])
+        res = optimise_network(g, rec["sink"], config=LENGTH_START)
+        assert res.initial_tree_weight == "length"
         assert edge_set(res.final_tree.edges) == edge_set(exp["edges"]), rec["name"]
         assert res.final_cost == pytest.approx(exp["final_cost"], rel=REL)
         assert res.initial_cost == pytest.approx(exp["initial_cost"], rel=REL)
@@ -74,7 +79,7 @@ def test_algorithm_b_reference_instances(reference_networks_b):
     for rec in reference_networks_b:
         g = graph_from_record(rec)
         exp = rec["expected"]
-        res = optimise_network(g, rec["sink"])
+        res = optimise_network(g, rec["sink"], config=LENGTH_START)
         assert res.cost_after_a == pytest.approx(exp["cost_after_a"], rel=REL)
         assert res.final_cost == pytest.approx(exp["final_cost"], rel=REL)
         assert (res.a_moves, res.b_moves, res.a_moves_in_b) == (
@@ -86,10 +91,14 @@ def test_algorithm_b_reference_instances(reference_networks_b):
 
 
 VARIANTS = {
-    "default": ({}, {}),
-    "hop_paths": ({"b_path_weight": "hop"}, {"b_paths": "hop"}),
-    "growing": ({"b_neighbourhood": "growing", "b_max_radius": 6}, {"rule": "growing"}),
-    "coefficient_44192": ({}, {}),
+    "default": ({}, {"mst": "euclidean"}),
+    "hop_paths": ({"b_path_weight": "hop"}, {"b_paths": "hop", "mst": "euclidean"}),
+    "growing": (
+        {"b_neighbourhood": "growing", "b_max_radius": 6},
+        {"rule": "growing", "mst": "euclidean"},
+    ),
+    "coefficient_44192": ({}, {"mst": "euclidean"}),
+    "length_initial_tree": ({"initial_tree": "length"}, {"mst": "length"}),
     "unit_initial_tree": ({"initial_tree": "unit"}, {"mst": "unit"}),
 }
 
@@ -111,7 +120,7 @@ def _cases():
 
 @pytest.mark.parametrize(("rec", "name", "skip"), list(_cases()))
 def test_incremental_equals_full_recomputation(rec, name, skip):
-    """190 cases: 19 graphs x 5 variants x redundant-tree skip on/off."""
+    """228 cases: 19 graphs x 6 variants x redundant-tree skip on/off."""
     g = graph_from_record(rec)
     cfg_kw, ref_kw = VARIANTS[name]
     cm = CostModel(b=44_192.0) if name == "coefficient_44192" else CostModel()
@@ -128,7 +137,9 @@ def test_incremental_equals_full_recomputation(rec, name, skip):
 def test_first_improvement_matches_reference(reference_networks):
     for rec in reference_networks[:10]:
         g = graph_from_record(rec)
-        res = optimise_network(g, rec["sink"], config=OptimisationConfig(strategy="first"))
+        res = optimise_network(
+            g, rec["sink"], config=OptimisationConfig(strategy="first", initial_tree="length")
+        )
         t_ref, c_ref, _, _ = reference_optimise(g, rec["sink"], CostModel(), strategy="first")
         assert res.final_cost == pytest.approx(c_ref, rel=1e-12)
         assert edge_set(res.final_tree.edges) == edge_set(t_ref.edges)
@@ -137,7 +148,9 @@ def test_first_improvement_matches_reference(reference_networks):
 def test_algorithm_b_instances_match_full_recomputation(reference_networks_b):
     for rec in reference_networks_b[:2]:
         g = graph_from_record(rec)
-        res = optimise_network(g, rec["sink"], config=OptimisationConfig(b_skip_redundant=False))
+        res = optimise_network(
+            g, rec["sink"], config=OptimisationConfig(b_skip_redundant=False, initial_tree="length")
+        )
         t_ref, c_ref, _, st = reference_optimise(g, rec["sink"], CostModel())
         assert res.final_cost == pytest.approx(c_ref, rel=1e-12)
         assert edge_set(res.final_tree.edges) == edge_set(t_ref.edges)
@@ -309,3 +322,73 @@ def test_zero_flow_branch_regression():
             assert (e.flow == 0.0) == (e.cost == 0.0)
         assert ev.total_cost == pytest.approx(res.final_cost, rel=1e-12)
         check_flow_conservation(res.final_tree, ev.flows(), 0)
+
+
+def test_default_initialisation_and_perturbation():
+    cfg = OptimisationConfig()
+    assert cfg.initial_tree == "euclidean" and cfg.multistart_perturbation == 0.5
+    assert cfg.b_path_weight == "length" and cfg.b_radius == 3 and cfg.method == "a+b"
+
+
+def test_euclidean_start_uses_coordinates_and_objective_uses_routed_length(reference_networks):
+    rec = reference_networks[5]
+    g = graph_from_record(rec)
+    res = optimise_network(g, rec["sink"])
+    assert res.initial_tree_weight == "euclidean"
+    assert res.summary()["initial_tree_weight"] == "euclidean"
+    assert edge_set(res.initial_tree.edges) == edge_set(initial_spanning_tree(g).edges)
+    # the objective is evaluated on routed length, whatever the start
+    assert network_cost(res.final_tree, rec["sink"]) == pytest.approx(res.final_cost, rel=1e-12)
+    # node coordinates alone suffice when the edge attribute is absent
+    h = g.copy()
+    for _, _, d in h.edges(data=True):
+        d.pop("euclidean")
+    r2 = optimise_network(h, rec["sink"])
+    assert r2.initial_tree_weight == "euclidean"
+    assert r2.final_cost == pytest.approx(res.final_cost, rel=1e-12)
+
+
+def test_euclidean_start_without_coordinates_falls_back_with_warning(reference_networks):
+    rec = reference_networks[5]
+    g = nx.Graph()
+    for n, d in graph_from_record(rec).nodes(data=True):
+        g.add_node(n, supply=d["supply"])
+    for u, v, d in graph_from_record(rec).edges(data=True):
+        g.add_edge(u, v, length=d["length"])
+    with pytest.warns(UserWarning, match="using routed length"):
+        res = optimise_network(g, rec["sink"])
+    assert res.initial_tree_weight == "length"
+    ref = optimise_network(g, rec["sink"], config=OptimisationConfig(initial_tree="length"))
+    assert res.final_cost == ref.final_cost
+    with pytest.warns(UserWarning):
+        t = initial_spanning_tree(g)
+    assert edge_set(t.edges) == edge_set(ref.initial_tree.edges)
+
+
+@pytest.mark.parametrize("bad", [None, float("nan"), "n/a"])
+def test_euclidean_start_with_invalid_coordinates_falls_back(reference_networks, bad):
+    rec = reference_networks[5]
+    g = graph_from_record(rec)
+    for d in g.edges.values():
+        d.pop("euclidean", None)
+    node = next(iter(g.nodes))
+    g.nodes[node]["x"] = bad
+    with pytest.warns(UserWarning, match="using routed length"):
+        res = optimise_network(g, rec["sink"])
+    assert res.initial_tree_weight == "length"
+    assert math.isfinite(res.final_cost)
+
+
+def test_multistart_includes_baseline_and_is_reproducible(reference_networks_b):
+    rec = reference_networks_b[-1]
+    g = graph_from_record(rec)
+    a_only = optimise_network(g, rec["sink"], config=OptimisationConfig(method="a"))
+    cfg = OptimisationConfig(method="multistart", multistart_starts=8, multistart_seed=3)
+    r1 = optimise_network(g, rec["sink"], config=cfg)
+    r2 = optimise_network(g, rec["sink"], config=cfg)
+    assert r1.starts[0].start == 0 and r1.starts[0].final_cost == a_only.final_cost
+    assert r1.final_cost <= min(s.final_cost for s in r1.starts) * (1 + 1e-12)
+    assert r1.final_cost <= a_only.final_cost
+    assert r1.final_cost == r2.final_cost
+    assert edge_set(r1.final_tree.edges) == edge_set(r2.final_tree.edges)
+    assert [s.final_cost for s in r1.starts] == [s.final_cost for s in r2.starts]

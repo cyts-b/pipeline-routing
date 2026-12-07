@@ -37,6 +37,7 @@ from __future__ import annotations
 import itertools
 import math
 import time
+import warnings
 from collections.abc import Hashable, Iterable
 from dataclasses import dataclass, field
 from typing import Any
@@ -218,6 +219,45 @@ def _euclidean(graph: nx.Graph, u: Hashable, v: Hashable) -> float:
         raise ValueError(
             "Euclidean weights need 'euclidean' edge or 'x'/'y' node attributes"
         ) from ex
+
+
+def _finite(value) -> bool:
+    try:
+        return math.isfinite(float(value))
+    except (TypeError, ValueError):
+        return False
+
+
+def _has_euclidean(graph: nx.Graph) -> bool:
+    """True if every edge has a finite Euclidean length (edge attribute or node coordinates)."""
+    nodes = graph.nodes
+    for u, v, d in graph.edges(data=True):
+        if "euclidean" in d:
+            if _finite(d["euclidean"]):
+                continue
+            return False
+        if not all(_finite(nodes[n].get(k)) for n in (u, v) for k in ("x", "y")):
+            return False
+    return True
+
+
+def resolve_initial_tree_weight(graph: nx.Graph, weight: str) -> str:
+    """Initial-tree weight actually used for ``graph``.
+
+    ``"euclidean"`` needs a ``euclidean`` edge attribute or ``x``/``y`` node coordinates on
+    every edge. Graphs without this information (for example a hand-made graph with lengths
+    only) fall back to ``"length"`` with a :class:`UserWarning`; the weight used is reported
+    in :attr:`OptimisationResult.initial_tree_weight`. Other weights are returned unchanged.
+    """
+    if weight == "euclidean" and not _has_euclidean(graph):
+        warnings.warn(
+            "initial_tree='euclidean' needs 'euclidean' edge or 'x'/'y' node attributes; "
+            "using routed length for the initial tree instead",
+            UserWarning,
+            stacklevel=3,
+        )
+        return "length"
+    return weight
 
 
 class _Tree:
@@ -627,6 +667,7 @@ class OptimisationResult:
     starts: list[StartRecord] = field(default_factory=list)
     config: dict[str, Any] = field(default_factory=dict)
     cost_model: dict[str, Any] = field(default_factory=dict)
+    initial_tree_weight: str = ""
 
     @property
     def a_gain(self) -> float:
@@ -677,6 +718,7 @@ class OptimisationResult:
             "enumeration_truncated": self.enumeration_truncated,
             "truncated_paths": self.truncated_paths,
             "b_trees_enumerated": self.b_trees_enumerated,
+            "initial_tree_weight": self.initial_tree_weight,
             "built_length_m": self.evaluation.built_length,
             "total_supply_t_per_year": self.evaluation.total_supply,
             "starts": [vars(s) for s in self.starts],
@@ -762,8 +804,9 @@ def optimise_network(
     t_start = time.perf_counter()
     P = _Problem(graph, sink, cost_model, length, supply)
     S = _Search(P, cfg)
+    init_weight = resolve_initial_tree_weight(graph, cfg.initial_tree)
     if initial_tree is None:
-        w = [P.edge_weight(i, j, cfg.initial_tree) for i, j in P.edges]
+        w = [P.edge_weight(i, j, init_weight) for i, j in P.edges]
         T = _Tree(P, P.mst(w))
     else:
         es = initial_tree.edges() if isinstance(initial_tree, nx.Graph) else initial_tree
@@ -825,7 +868,7 @@ def optimise_network(
         best = T
         tol = cfg.relative_tolerance
         rng = np.random.default_rng(cfg.multistart_seed)
-        base = [P.edge_weight(i, j, cfg.initial_tree) for i, j in P.edges]
+        base = [P.edge_weight(i, j, init_weight) for i, j in P.edges]
         stop_ms = "completed"
         for s in range(1, cfg.multistart_starts):
             f = rng.uniform(
@@ -879,16 +922,20 @@ def optimise_network(
         starts=starts,
         config=cfg.to_dict(),
         cost_model=cost_model.to_dict(),
+        initial_tree_weight=init_weight if initial_tree is None else "given",
     )
 
 
 def initial_spanning_tree(
-    graph: nx.Graph, weight: str = "length", length: str = LENGTH
+    graph: nx.Graph, weight: str = "euclidean", length: str = LENGTH
 ) -> nx.Graph:
     """Minimum spanning tree with canonical tie-breaking.
 
-    ``weight`` is ``"length"``, ``"euclidean"``, ``"unit"`` or ``"routing_weight"``.
+    ``weight`` is ``"euclidean"`` (default; falls back to ``"length"`` with a warning when
+    the graph has no Euclidean information), ``"length"``, ``"unit"`` or
+    ``"routing_weight"``.
     """
+    weight = resolve_initial_tree_weight(graph, weight)
     sink = next(iter(graph.nodes))
     tmp = graph.copy()
     for n in tmp.nodes:
