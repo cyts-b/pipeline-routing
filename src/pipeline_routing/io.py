@@ -20,6 +20,7 @@ import pandas as pd
 from pyproj import CRS, Transformer
 
 from .candidate import CandidateNetwork, Terminals, edge_coordinates
+from .cost import is_default_model, model_attributes, model_flow_unit, model_unit
 from .evaluation import marginal_emitter_costs
 from .optimise import OptimisationResult
 from .raster import CostRaster
@@ -132,6 +133,9 @@ def _line(raster: CostRaster | None, g: nx.Graph, u, v, d):
     return LineString([(a["x"], a["y"]), (b["x"], b["y"])])
 
 
+_EDGE_COLUMNS = {"length", "routing_weight", "euclidean"}
+
+
 def _edge_frame(g: nx.Graph, raster: CostRaster | None, crs, extra: dict | None = None):
     import geopandas as gpd
 
@@ -227,8 +231,14 @@ def export_results(
         files["terminals"] = str(out / f"{prefix}terminals.csv")
     if result is not None:
         ev = result.evaluation
+        default = is_default_model(ev.cost_model)
+        flow_col = "flow_t_per_year" if default else "flow"
+        attrs = [a for a in model_attributes(ev.cost_model) if a not in _EDGE_COLUMNS]
         extra = {
-            (e.u, e.v): {"flow_t_per_year": e.flow, "diameter_m": e.diameter, "cost": e.cost}
+            (e.u, e.v): {flow_col: e.flow}
+            | ({"diameter_m": e.diameter} if ev.has_diameters else {})
+            | {"cost": e.cost}
+            | {a: result.final_tree.edges[e.u, e.v].get(a) for a in attrs}
             for e in ev.edges
         }
         fr = _edge_frame(result.final_tree, raster, crs, extra)
@@ -245,23 +255,33 @@ def export_results(
         )
         pd.DataFrame([vars(m) for m in mc]).rename(
             columns={
-                "supply": "supply_t_per_year",
+                "supply": "supply_t_per_year" if default else "supply",
                 "cost": "marginal_cost",
-                "cost_per_capacity": "marginal_cost_per_t_per_year",
+                "cost_per_capacity": (
+                    "marginal_cost_per_t_per_year" if default else "marginal_cost_per_unit_flow"
+                ),
             }
         ).to_csv(out / f"{prefix}marginal_costs.csv", index=False)
         files["marginal_costs"] = str(out / f"{prefix}marginal_costs.csv")
         s = result.summary()
         summary["optimisation"] = s
-        summary["units"] = {
-            "cost": ev.cost_model.currency,
-            "length": "m",
-            "flow": "t/yr",
-            "diameter": "m",
-            "marginal_cost_per_t_per_year": (
-                "investment cost per unit of annual transport capacity (not levelised)"
-            ),
-        }
+        if default:
+            summary["units"] = {
+                "cost": ev.cost_model.currency,
+                "length": "m",
+                "flow": "t/yr",
+                "diameter": "m",
+                "marginal_cost_per_t_per_year": (
+                    "investment cost per unit of annual transport capacity (not levelised)"
+                ),
+            }
+        else:
+            summary["units"] = {
+                "cost": model_unit(ev.cost_model),
+                "length": "m",
+                "flow": model_flow_unit(ev.cost_model),
+                "marginal_cost_per_unit_flow": "cost unit per flow unit (fixed topology)",
+            } | ({"diameter": "m"} if ev.has_diameters else {})
     if gpkg.exists():
         files["geopackage"] = str(gpkg)
     to_json(summary, out / f"{prefix}summary.json")

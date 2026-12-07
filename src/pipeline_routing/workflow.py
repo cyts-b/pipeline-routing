@@ -25,7 +25,7 @@ Scenario files (TOML) combine inputs and parameters::
     y = "y"
     crs = "EPSG:3035"
 
-    [cost]           # CostModel fields
+    [cost]           # CostModel fields, or model = "costs.py:func" + [cost.parameters]
     [routing]        # RoutingConfig fields
     [optimisation]   # OptimisationConfig fields
 
@@ -122,7 +122,8 @@ def load_scenario(path: str | Path) -> tuple[dict[str, Any], WorkflowConfig, Pat
     if "scenario" not in data:
         raise ValueError(f"{path}: missing [scenario] table")
     cfg = config_from_dict(
-        {k: v for k, v in data.items() if k in ("cost", "routing", "optimisation")}
+        {k: v for k, v in data.items() if k in ("cost", "routing", "optimisation")},
+        base_dir=path.parent,
     )
     return data["scenario"], cfg, path.parent
 

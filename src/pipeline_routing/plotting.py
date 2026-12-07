@@ -136,6 +136,8 @@ def plot_network(
     g = result.final_tree if tree == "final" else result.initial_tree
     ev = result.evaluation if tree == "final" else None
     flows = {frozenset((e.u, e.v)): e for e in ev.edges} if ev else {}
+    if width_by == "diameter" and ev is not None and not ev.has_diameters:
+        width_by = "flow"  # cost model without diameters
     vmax = max([getattr(e, width_by) for e in flows.values()], default=1.0) or 1.0
     for a, b, _, xy in _edge_lines(net, g):
         e = flows.get(frozenset((a, b)))

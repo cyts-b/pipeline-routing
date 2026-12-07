@@ -17,7 +17,16 @@ from dataclasses import dataclass, field
 
 import networkx as nx
 
-from .cost import DEFAULT_COST_MODEL, CostModel
+from .cost import (
+    DEFAULT_COST_MODEL,
+    CostModel,
+    CostModelLike,
+    as_cost_model,
+    checked_edge_cost,
+    edge_attribute_values,
+    is_default_model,
+    model_diameter,
+)
 from .flows import SUPPLY, tree_flows
 
 LENGTH = "length"
@@ -30,13 +39,13 @@ class EdgeResult:
     u: Hashable
     v: Hashable
     flow: float
-    """Annual flow in t/yr."""
-    diameter: float
-    """Inner diameter in m (0 for zero flow)."""
+    """Flow (t/yr for the default model; supply units otherwise)."""
+    diameter: float | None
+    """Inner diameter in m (0 for zero flow); ``None`` if the cost model has no diameter."""
     length: float
-    """Length used by the cost model in m."""
+    """Length used by the cost model (m)."""
     cost: float
-    """Construction cost (cost model currency)."""
+    """Edge cost (cost model unit)."""
 
 
 @dataclass
@@ -51,8 +60,13 @@ class NetworkEvaluation:
     """Total length (m) of edges carrying flow."""
     tree_length: float
     """Total length (m) of all tree edges, including zero-flow junction branches."""
-    cost_model: CostModel = field(default_factory=CostModel)
+    cost_model: CostModelLike = field(default_factory=CostModel)
     length_attribute: str = LENGTH
+
+    @property
+    def has_diameters(self) -> bool:
+        """True if the cost model defines diameters."""
+        return any(e.diameter is not None for e in self.edges)
 
     def flows(self) -> dict[tuple[Hashable, Hashable], float]:
         """Mapping of oriented edges to flows (t/yr)."""
@@ -62,15 +76,17 @@ class NetworkEvaluation:
 def evaluate_network(
     tree: nx.Graph,
     sink: Hashable,
-    cost_model: CostModel = DEFAULT_COST_MODEL,
+    cost_model: CostModelLike = DEFAULT_COST_MODEL,
     length: str = LENGTH,
     supply: str = SUPPLY,
 ) -> NetworkEvaluation:
-    """Compute flows, diameters and construction costs of a single-sink tree.
+    """Compute flows, diameters (if the model defines them) and costs of a single-sink tree.
 
     This is a straightforward full recomputation and serves as the independent
     numerical reference for the incremental evaluation used by the optimiser.
     """
+    cost_model = as_cost_model(cost_model)
+    default = is_default_model(cost_model)
     flows = tree_flows(tree, sink, supply)
     edges = []
     total = built = tree_len = 0.0
@@ -78,8 +94,13 @@ def evaluate_network(
         ln = float(tree.edges[u, v][length])
         if ln < 0:
             raise ValueError(f"negative {length!r} on edge {(u, v)!r}")
-        c = cost_model.edge_cost(q, ln)
-        d = cost_model.diameter(q) if q > 0 else 0.0
+        if default:
+            c = cost_model.edge_cost(q, ln)
+            d = cost_model.diameter(q) if q > 0 else 0.0
+        else:
+            attrs = edge_attribute_values(cost_model, tree.edges[u, v], (u, v))
+            c = checked_edge_cost(cost_model, q, ln, attrs, (u, v))
+            d = model_diameter(cost_model, q)
         edges.append(EdgeResult(u, v, q, d, ln, c))
         total += c
         tree_len += ln
@@ -101,7 +122,7 @@ def evaluate_network(
 def network_cost(
     tree: nx.Graph,
     sink: Hashable,
-    cost_model: CostModel = DEFAULT_COST_MODEL,
+    cost_model: CostModelLike = DEFAULT_COST_MODEL,
     length: str = LENGTH,
     supply: str = SUPPLY,
 ) -> float:
@@ -116,8 +137,9 @@ class MarginalCost:
     ``cost`` is the reduction of total network construction cost when the emitter's
     supply is removed while the tree topology is kept fixed (pipelines then sized for
     the remaining flows; branches left without flow cost nothing). ``cost_per_capacity``
-    divides this by the emitter supply and is an investment cost per unit of annual
-    transport capacity (currency per t/yr), not a levelised cost per tonne.
+    divides this by the emitter supply: for the default model an investment cost per
+    unit of annual transport capacity (currency per t/yr), not a levelised cost per
+    tonne; for a user-defined model, cost units per flow unit.
     """
 
     emitter: Hashable
@@ -130,7 +152,7 @@ class MarginalCost:
 def marginal_emitter_costs(
     tree: nx.Graph,
     sink: Hashable,
-    cost_model: CostModel = DEFAULT_COST_MODEL,
+    cost_model: CostModelLike = DEFAULT_COST_MODEL,
     length: str = LENGTH,
     supply: str = SUPPLY,
     emitters: Mapping[Hashable, tuple[Hashable, float]] | None = None,

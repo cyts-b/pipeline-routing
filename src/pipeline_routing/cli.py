@@ -169,6 +169,7 @@ def cmd_run(a) -> None:
 
 def cmd_evaluate(a) -> None:
     from .config import WorkflowConfig, load_config
+    from .cost import model_to_dict
     from .evaluation import evaluate_network, marginal_emitter_costs
     from .io import read_candidate_graph, to_json
 
@@ -178,6 +179,7 @@ def cmd_evaluate(a) -> None:
     mc = marginal_emitter_costs(g, sink, cfg.cost)
     out = {
         "total_cost": ev.total_cost,
+        "cost_model": model_to_dict(cfg.cost),
         "built_length_m": ev.built_length,
         "tree_length_m": ev.tree_length,
         "total_supply_t_per_year": ev.total_supply,
@@ -200,7 +202,8 @@ def build_parser() -> argparse.ArgumentParser:
         prog="pipeline-routing",
         description=(
             "Geographical pipeline routing, candidate network construction and flow-dependent "
-            "network optimisation with a pipeline construction cost model."
+            "network optimisation with a pipeline construction cost model or a "
+            "user-defined edge cost model."
         ),
     )
     p.add_argument("--version", action="version", version=f"%(prog)s {__version__}")

@@ -14,8 +14,10 @@ The search follows Yeates et al. (2024) and its supplementary algorithm descript
 * **Multi-start A** (optional). Algorithm A from minimum spanning trees of randomly
   perturbed weights; every result is evaluated with the same unperturbed objective.
 
-Objective: total construction cost (:class:`pipeline_routing.cost.CostModel`) with flows
-computed on the tree rooted at the sink.
+Objective: sum of edge costs under a cost model (by default the pipeline construction cost
+of :class:`pipeline_routing.cost.CostModel`; any user-defined edge-additive model, see
+:class:`pipeline_routing.cost.EdgeCostModel`) with flows computed on the tree rooted at
+the sink.
 
 Evaluation is incremental and exact: an exchange only changes flows on the cycle it
 closes (A) or on the cyclic part of tree + path (B). Flows on these parts are rebuilt
@@ -46,7 +48,15 @@ import networkx as nx
 import numpy as np
 
 from .config import OptimisationConfig
-from .cost import DEFAULT_COST_MODEL, CostModel
+from .cost import (
+    DEFAULT_COST_MODEL,
+    CostModelLike,
+    as_cost_model,
+    checked_edge_cost,
+    edge_attribute_values,
+    is_default_model,
+    model_to_dict,
+)
 from .evaluation import LENGTH, NetworkEvaluation, evaluate_network
 from .flows import SUPPLY, FlowError, node_supplies
 
@@ -109,7 +119,7 @@ class _Problem:
         self,
         graph: nx.Graph,
         sink: Hashable,
-        cost_model: CostModel,
+        cost_model: CostModelLike,
         length: str,
         supply: str,
     ):
@@ -157,17 +167,37 @@ class _Problem:
         for i, j in edges:
             self.G.add_edge(i, j, length=self.length[(i, j)])
         cm = cost_model
-        self._den = math.pi * cm.density * cm.velocity
-        self._sec = cm.seconds_per_year
-        self._abc = (cm.a, cm.b, cm.c, cm.price_factor)
+        if is_default_model(cm):
+            self._den = math.pi * cm.density * cm.velocity
+            self._sec = cm.seconds_per_year
+            self._abc = (cm.a, cm.b, cm.c, cm.price_factor)
+        else:
+            # user-defined model: declared edge attributes, read once per edge
+            self._attrs = {}
+            for u, v, d in graph.edges(data=True):
+                i, j = sorted((self.index[u], self.index[v]))
+                self._attrs[(i, j)] = edge_attribute_values(cm, d, (u, v))
+            self.cost = self._custom_cost
 
-    # identical arithmetic to CostModel.edge_cost
-    def cost(self, q: float, length_m: float) -> float:
+    # identical arithmetic to CostModel.edge_cost; i, j index the edge (unused here)
+    def cost(self, q: float, length_m: float, i: int, j: int) -> float:
         if q == 0.0 or length_m == 0.0:
             return 0.0
         a, b, c, pf = self._abc
         d = math.sqrt(4.0 * (q * 1000.0 / self._sec) / self._den)
         return pf * (a * d * d + b * d + c) * (length_m / 1000.0)
+
+    def _custom_cost(self, q: float, length_m: float, i: int, j: int) -> float:
+        if q == 0.0 or length_m == 0.0:
+            return 0.0
+        e = (i, j) if i < j else (j, i)
+        return checked_edge_cost(
+            self.cost_model,
+            q,
+            length_m,
+            self._attrs[e],
+            (self.nodes[e[0]], self.nodes[e[1]]),
+        )
 
     def edge_weight(self, i: int, j: int, kind: str) -> float:
         u, v = self.nodes[i], self.nodes[j]
@@ -305,7 +335,7 @@ class _Tree:
             p = parent[x]
             ln = P.length[(x, p) if x < p else (p, x)]
             lenp[x] = ln
-            c = P.cost(sub[x], ln)
+            c = P.cost(sub[x], ln, x, p)
             ec[x] = c
             total += c
         self.parent, self.depth, self.children = parent, depth, children
@@ -399,6 +429,8 @@ class _Search:
                     h[k] = T.hanging(x, rc)
                 # ring edge k (0..m): child node / length
                 L = [0.0] * (m + 1)
+                Ei = [u] * (m + 1)  # end nodes of ring edge k (for edge attributes)
+                Ej = [v] * (m + 1)
                 child = [-1] * (m + 1)
                 old = 0.0
                 for k in range(m + 1):
@@ -409,6 +441,8 @@ class _Search:
                     else:
                         continue
                     child[k] = x
+                    Ei[k] = x
+                    Ej[k] = parent[x]
                     L[k] = lenp[x]
                     old += ec[x]
                 L[a] = P.length[(u, v)]
@@ -421,11 +455,11 @@ class _Search:
                     s = 0.0
                     for k in range(r - 1, -1, -1):
                         s += h[k]
-                        new += cost(s, L[k])
+                        new += cost(s, L[k], Ei[k], Ej[k])
                     s = 0.0
                     for k in range(r + 1, m + 1):
                         s += h[k - 1]
-                        new += cost(s, L[k])
+                        new += cost(s, L[k], Ei[k], Ej[k])
                     d = new - old
                     if d < best_d:
                         best_d = d
@@ -599,7 +633,7 @@ class _Search:
         cost = self.P.cost
         for x in reversed(order[1:]):
             p, ln = par[x]
-            new += cost(s[x], ln)
+            new += cost(s[x], ln, x, p)
             s[p] += s[x]
         return new - old
 
@@ -775,7 +809,7 @@ def _hrec(stage: str, kind: str, cost: float, budget: _Budget, t_ref: float) -> 
 def optimise_network(
     graph: nx.Graph,
     sink: Hashable,
-    cost_model: CostModel = DEFAULT_COST_MODEL,
+    cost_model: CostModelLike = DEFAULT_COST_MODEL,
     config: OptimisationConfig | None = None,
     initial_tree: nx.Graph | Iterable[tuple[Hashable, Hashable]] | None = None,
     length: str = LENGTH,
@@ -788,7 +822,9 @@ def optimise_network(
             positive, junctions zero); edges carry ``length`` (m) and optionally
             ``euclidean`` (m) and ``routing_weight``.
         sink: The sink node.
-        cost_model: Construction cost model.
+        cost_model: Edge cost model: the default pipeline :class:`CostModel`, an
+            :class:`~pipeline_routing.cost.EdgeCostModel` or a function
+            ``f(flow, length, **attributes)`` (see :func:`~pipeline_routing.cost.as_cost_model`).
         config: Optimisation settings (default :class:`OptimisationConfig`).
         initial_tree: Optional initial spanning tree (graph or edge list). By default
             the minimum spanning tree for ``config.initial_tree`` weights.
@@ -802,6 +838,7 @@ def optimise_network(
     cfg = config or OptimisationConfig()
     cfg.validate()
     t_start = time.perf_counter()
+    cost_model = as_cost_model(cost_model)
     P = _Problem(graph, sink, cost_model, length, supply)
     S = _Search(P, cfg)
     init_weight = resolve_initial_tree_weight(graph, cfg.initial_tree)
@@ -921,7 +958,7 @@ def optimise_network(
         history=hist,
         starts=starts,
         config=cfg.to_dict(),
-        cost_model=cost_model.to_dict(),
+        cost_model=model_to_dict(cost_model),
         initial_tree_weight=init_weight if initial_tree is None else "given",
     )
 
@@ -968,7 +1005,7 @@ def _acyclic(n: int, edges: Iterable[tuple[int, int]]) -> bool:
 def exhaustive_optimum(
     graph: nx.Graph,
     sink: Hashable,
-    cost_model: CostModel = DEFAULT_COST_MODEL,
+    cost_model: CostModelLike = DEFAULT_COST_MODEL,
     length: str = LENGTH,
     supply: str = SUPPLY,
     max_trees: int = 2_000_000,
@@ -978,6 +1015,7 @@ def exhaustive_optimum(
     Returns ``(cost, tree, number_of_spanning_trees)``. Ties resolve to the first tree in
     canonical edge-combination order.
     """
+    cost_model = as_cost_model(cost_model)
     P = _Problem(graph, sink, cost_model, length, supply)
     best_c, best_T, count = _INF, None, 0
     for comb in itertools.combinations(P.edges, P.n - 1):

@@ -11,7 +11,9 @@ networks are designed per region:
 
 Objective: sum over clusters of the construction cost of the Euclidean minimum spanning
 tree of the cluster's emitters and its sink, with capacity-dependent pipeline sizing
-(:class:`pipeline_routing.cost.CostModel`, lengths = Euclidean distances).
+(:class:`pipeline_routing.cost.CostModel` or a user-defined edge cost model, lengths =
+Euclidean distances). User-defined models that need further edge attributes cannot be
+used here, because the Euclidean trees have no such attributes.
 
 This is an approximate pre-assignment. It neither routes on the cost raster nor optimises
 the tree topology, so it is not a global multi-sink network optimisation. After the
@@ -28,7 +30,13 @@ from dataclasses import dataclass, field
 
 import networkx as nx
 
-from .cost import DEFAULT_COST_MODEL, CostModel
+from .cost import (
+    DEFAULT_COST_MODEL,
+    CostModelError,
+    CostModelLike,
+    as_cost_model,
+    model_attributes,
+)
 from .evaluation import network_cost
 
 
@@ -50,7 +58,7 @@ class ClusteringResult:
 def euclidean_mst_cost(
     emitters: Sequence[tuple[Hashable, float, float, float]],
     sink: tuple[Hashable, float, float],
-    cost_model: CostModel = DEFAULT_COST_MODEL,
+    cost_model: CostModelLike = DEFAULT_COST_MODEL,
 ) -> float:
     """Construction cost of the Euclidean MST of emitters ``(id, x, y, supply)`` and a sink
     ``(id, x, y)``; coordinates in metres. Coincident points are joined at zero length."""
@@ -71,14 +79,15 @@ def euclidean_mst_cost(
 def assign_emitters_to_sinks(
     emitters: Sequence[tuple[Hashable, float, float, float]],
     sinks: Sequence[tuple[Hashable, float, float]],
-    cost_model: CostModel = DEFAULT_COST_MODEL,
+    cost_model: CostModelLike = DEFAULT_COST_MODEL,
     candidate_pairs: int = 30,
     max_iterations: int = 1000,
 ) -> ClusteringResult:
     """Capacity-dependent Euclidean regional clustering.
 
     Args:
-        emitters: ``(id, x, y, supply)`` with supply in t/yr, coordinates in metres.
+        emitters: ``(id, x, y, supply)`` with supply in t/yr (or the model's flow unit),
+            coordinates in metres.
         sinks: ``(id, x, y)``.
         cost_model: Cost model of the objective.
         candidate_pairs: Closest cross-cluster emitter pairs examined per cluster pair.
@@ -86,6 +95,12 @@ def assign_emitters_to_sinks(
 
     Ties (equal distances or objectives) are resolved by input order.
     """
+    cost_model = as_cost_model(cost_model)
+    if model_attributes(cost_model):
+        raise CostModelError(
+            "regional clustering evaluates Euclidean trees without edge attributes; the cost "
+            f"model needs attributes {list(model_attributes(cost_model))}"
+        )
     if not sinks:
         raise ValueError("at least one sink is required")
     if len({e[0] for e in emitters}) != len(emitters) or len({s[0] for s in sinks}) != len(sinks):

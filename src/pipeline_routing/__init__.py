@@ -9,7 +9,7 @@ International Journal of Greenhouse Gas Control 137, 104225. doi:10.1016/j.ijggc
 from .candidate import CandidateNetwork, Terminals, build_candidate_network
 from .clustering import assign_emitters_to_sinks
 from .config import OptimisationConfig, RoutingConfig, WorkflowConfig, load_config
-from .cost import CostModel
+from .cost import CostModel, CostModelError, EdgeCostModel, FunctionCostModel
 from .evaluation import evaluate_network, marginal_emitter_costs, network_cost
 from .flows import tree_flows
 from .optimise import OptimisationResult, initial_spanning_tree, optimise_network
@@ -23,6 +23,9 @@ __version__ = "1.0.0"
 __all__ = [
     "CandidateNetwork",
     "CostModel",
+    "CostModelError",
+    "EdgeCostModel",
+    "FunctionCostModel",
     "CostRaster",
     "LayerSpec",
     "OptimisationConfig",

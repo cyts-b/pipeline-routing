@@ -21,7 +21,7 @@ from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
-from .cost import CostModel
+from .cost import CostModel, CostModelLike, cost_model_from_config, model_to_dict
 
 INITIAL_TREE_WEIGHTS = ("length", "euclidean", "unit", "routing_weight")
 METHODS = ("a", "a+b", "multistart")
@@ -210,14 +210,14 @@ class RoutingConfig:
 class WorkflowConfig:
     """Complete configuration of an end-to-end run."""
 
-    cost: CostModel = field(default_factory=CostModel)
+    cost: CostModelLike = field(default_factory=CostModel)
     routing: RoutingConfig = field(default_factory=RoutingConfig)
     optimisation: OptimisationConfig = field(default_factory=OptimisationConfig)
 
     def to_dict(self) -> dict[str, Any]:
         """Nested plain dictionary of all settings."""
         return {
-            "cost": self.cost.to_dict(),
+            "cost": model_to_dict(self.cost),
             "routing": self.routing.to_dict(),
             "optimisation": self.optimisation.to_dict(),
         }
@@ -231,10 +231,19 @@ def _build(cls: type, table: dict[str, Any], section: str) -> Any:
     return cls(**table)
 
 
-def config_from_dict(data: dict[str, Any]) -> WorkflowConfig:
+def _cost(table: dict[str, Any], clean, base_dir) -> CostModelLike:
+    if "model" in table:  # parameters are passed to the user's model unchanged
+        return cost_model_from_config(table, base_dir)
+    return _build(CostModel, clean(table), "cost")
+
+
+def config_from_dict(data: dict[str, Any], base_dir: str | Path | None = None) -> WorkflowConfig:
     """Build a :class:`WorkflowConfig` from a nested dictionary (TOML layout).
 
-    ``"none"`` (case-insensitive) or ``false`` for a budget means unlimited.
+    ``"none"`` (case-insensitive) or ``false`` for a budget means unlimited. A ``[cost]``
+    table with a ``model`` key selects a user-defined cost model
+    (:func:`~pipeline_routing.cost.cost_model_from_config`); a relative ``file.py`` path
+    in it is resolved against ``base_dir``. Loading such a model runs its Python code.
     """
     allowed = {"cost", "routing", "optimisation"}
     unknown = set(data) - allowed
@@ -254,7 +263,7 @@ def config_from_dict(data: dict[str, Any]) -> WorkflowConfig:
         return out
 
     return WorkflowConfig(
-        cost=_build(CostModel, clean(data.get("cost", {})), "cost"),
+        cost=_cost(data.get("cost", {}), clean, base_dir),
         routing=_build(RoutingConfig, clean(data.get("routing", {})), "routing"),
         optimisation=_build(
             OptimisationConfig, clean(data.get("optimisation", {})), "optimisation"
@@ -268,5 +277,6 @@ def load_config(path: str | Path) -> WorkflowConfig:
     with open(path, "rb") as fh:
         data = tomllib.load(fh)
     return config_from_dict(
-        {k: v for k, v in data.items() if k in ("cost", "routing", "optimisation")}
+        {k: v for k, v in data.items() if k in ("cost", "routing", "optimisation")},
+        base_dir=Path(path).parent,
     )
