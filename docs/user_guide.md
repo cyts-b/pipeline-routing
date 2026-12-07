@@ -112,6 +112,21 @@ seconds per year. Edge cost = length (km) × price factor × (*a D²* + *b D* + 
 without flow cost nothing. The diameter is continuous; there are no standard sizes,
 pressure losses or booster stations.
 
+To optimise under a different cost (another cost equation, a minimum built length, a cost
+that depends on further edge attributes, or a quantity other than money), write it as a
+Python function and name it in `[cost]`:
+
+```toml
+[cost]
+model = "my_costs.py:power_law"
+[cost.parameters]
+k = 1.0
+exponent = 0.6
+```
+
+See [cost_models.md](cost_models.md) for the interface, the requirements and a complete
+example.
+
 ## 5. Optimising your own candidate graph
 
 Any connected graph can be optimised, for example a network digitised by hand or built

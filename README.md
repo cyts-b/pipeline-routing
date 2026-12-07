@@ -30,6 +30,9 @@ hypothetical destinations (line width ∝ inner diameter). See
 - **Network optimisation**: minimum-cost spanning tree under a concave, flow-dependent
   pipeline cost (Algorithm A edge exchanges, Algorithm B path insertions, multi-start A),
   with exact incremental evaluation and explicit time and evaluation budgets.
+- **User-defined cost models**: any edge-additive cost of flow, length and edge
+  attributes, written as a Python function or class and selected in the API or in TOML
+  ([docs/cost_models.md](docs/cost_models.md)).
 - **Assessment**: flows, continuous diameters, construction cost, built length and
   fixed-topology marginal cost per emitter; GeoPackage, CSV and JSON outputs.
 - **Several sinks**: one network per sink, or an approximate regional pre-assignment.
@@ -187,6 +190,7 @@ settings differ.
 |---|---|
 | [docs/user_guide.md](docs/user_guide.md) | Own rasters, layers, emitters, sinks, candidate graphs and cost parameters |
 | [docs/configuration.md](docs/configuration.md) | Every configuration key and default |
+| [docs/cost_models.md](docs/cost_models.md) | User-defined cost models: interface, requirements, complete example |
 | [docs/methodology.md](docs/methodology.md) | Method, cost model, definitions, assumptions and limitations |
 | [docs/optimisation.md](docs/optimisation.md) | Algorithms A and B, neighbourhoods, multi-start, budgets, benchmarks |
 | [docs/case_study_germany.md](docs/case_study_germany.md) | German demonstration and results |

@@ -37,6 +37,22 @@ radius and with graph density (figure 9); `b_max_trees_per_path` bounds it, and 
 and evaluation budgets bound the stage. Memory of the optimiser is small (≈ 120 MB process
 size); the memory peak of a run comes from the raster graph and the least-cost searches.
 
+## User-defined cost models
+
+A+B with default settings on four German candidate graphs, best of three runs:
+
+| Network | Built-in model | Function reproducing the built-in cost | Power law, exponent 0.6 |
+|---|---|---|---|
+| 36 → Dornum | 4.1 s | 4.9 s (×1.2) | 0.25 s |
+| 36 → Lubmin | 7.4 s | 9.2 s (×1.2) | 0.19 s |
+| 81 → Dornum | 0.66 s | 1.7 s (×2.6) | 1.4 s |
+| 81 → Lubmin | 1.2 s | 2.9 s (×2.5) | 1.9 s |
+
+The function model follows exactly the same search as the built-in model, with the same
+evaluations and the same result. The extra time is the Python call per edge cost. A
+different model leads to a different search, so its run time differs (power-law column).
+Support for user-defined models does not change the run time of the built-in model.
+
 ## Scaling with the raster
 
 The raster graph has about 8 edges per valid cell. Least-cost routing runs one Dijkstra

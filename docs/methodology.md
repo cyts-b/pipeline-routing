@@ -68,6 +68,10 @@ Annual quantity *q* (t/yr) → mass flow ṁ = *q* / 31 536 000 s → inner diam
 *p* (*a D²* + *b D* + *c*) with *a* = 996 820, *b* = 441 912, *c* = 223 522 EUR/km (2010)
 and *p* = 1.36. Edges without flow cost nothing.
 
+This is the default model. The optimiser accepts any other edge-additive cost of flow,
+length and edge attributes ([cost_models.md](cost_models.md)). The figures and results
+in this documentation use the default model.
+
 ## 6. Quantities that must not be confused
 
 | Quantity | Unit | Meaning | Used for |

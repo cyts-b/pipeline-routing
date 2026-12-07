@@ -27,6 +27,17 @@ error instead of being ignored. Command-line options of `run` and `optimise` ove
 | `seconds_per_year` | 31 536 000 | t/yr → kg/s |
 | `currency` | text | Label only |
 
+User-defined model (see [cost_models.md](cost_models.md)); the keys above are then not
+used:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `model` | — | `"file.py:name"` (relative to the TOML file) or `"module:name"`: a function `f(flow, length, **attributes, **parameters)`, a class with `edge_cost(flow, length, attrs)` (created with `**parameters`) or a model object. Loading runs this Python code |
+| `[cost.parameters]` | empty | Model parameters, passed unchanged |
+| `attributes` | `[]` | Edge attributes passed to the model |
+| `unit` | `"cost units"` | Cost label in exports |
+| `flow_unit` | `"supply units"` | Flow label in exports |
+
 ## `[routing]`
 
 | Key | Default | Meaning |
