@@ -137,18 +137,23 @@ print(w.optimisation.final_cost, w.optimisation.search_converged)
 
 Algorithm A exchanges single edges until no exchange improves. Algorithm B inserts paths
 of up to *r* candidate edges (default 3) and re-breaks the closed cycles, then resumes A.
-Multi-start A repeats A from perturbed initial trees. Each stage has time and evaluation
-budgets (defaults: A 600 s; B 60 s, 3 × 10⁶ evaluations) and reports whether it converged
-or which limit stopped it.
+Multi-start A repeats A from perturbed initial trees. The initial tree is by default the
+minimum spanning tree under straight-line distance between node coordinates (routed length
+for graphs without coordinates); the objective always uses routed length. Each stage has
+time and evaluation budgets (defaults: A 600 s; B 60 s, 3 × 10⁶ evaluations) and reports
+whether it converged or which limit stopped it.
 
 ![Convergence](docs/figures/fig08_convergence.png)
 *Gap to the best objective found versus computation on the six German networks.*
 
-On the six German networks, B at radius 3 improved the A result in every case (0.02–0.8 %;
-up to 1.2 % with larger neighbourhoods given enough budget), and multi-start A found the
-cheapest network found by any search in every case (up to 2.0 % below A+B, equal to it in
-one case). All results are local optima. See [docs/optimisation.md](docs/optimisation.md) for the benchmarks and
-guidance on choosing a strategy.
+In benchmarks on the six German networks (routed-length initial trees), B at radius 3
+improved the A result in every case (0.02–0.8 %; up to 1.2 % with larger neighbourhoods
+given enough budget). Multi-start A was the most effective use of additional computation on
+most of these networks (up to 2.0 % below A+B, equal to it in one case), while multi-start
+followed by B was best at equal budget on one of the larger networks. These findings come
+from one case study and are not general. All results are local optima. See
+[docs/optimisation.md](docs/optimisation.md) for the benchmarks, the comparison of the
+current defaults and guidance on choosing a strategy.
 
 ## German demonstration
 
@@ -161,17 +166,20 @@ raster of the 2024 publication.
 
 | Network (A+B, defaults) | Candidate edges | Built length | Investment | Per unit capacity |
 |---|---|---|---|---|
-| 36 installations → Dornum | 247 | 2 808 km | 1.48 bn EUR | 75 EUR per t/yr |
-| 36 installations → Zevenaar/Elten | 249 | 2 776 km | 1.42 bn EUR | 72 EUR per t/yr |
-| 36 installations → Lubmin | 250 | 3 005 km | 1.64 bn EUR | 84 EUR per t/yr |
-| 81 installations → Dornum | 485 | 4 064 km | 2.07 bn EUR | 73 EUR per t/yr |
+| 36 installations → Dornum | 247 | 2 788 km | 1.47 bn EUR | 75 EUR per t/yr |
+| 36 installations → Zevenaar/Elten | 249 | 2 778 km | 1.41 bn EUR | 72 EUR per t/yr |
+| 36 installations → Lubmin | 250 | 3 009 km | 1.64 bn EUR | 83 EUR per t/yr |
+| 81 installations → Dornum | 485 | 4 064 km | 2.06 bn EUR | 73 EUR per t/yr |
 | 81 installations → Zevenaar/Elten | 477 | 3 938 km | 1.96 bn EUR | 69 EUR per t/yr |
-| 81 installations → Lubmin | 479 | 4 067 km | 2.25 bn EUR | 79 EUR per t/yr |
+| 81 installations → Lubmin | 479 | 4 129 km | 2.24 bn EUR | 79 EUR per t/yr |
 
-Costs are pipeline investment only (2010 coefficients × 1.36). The destinations are
+The 36 and 81 installations occupy 32 and 68 distinct locations (supply nodes). Costs are
+pipeline investment only (2010 coefficients × 1.36). Route alignments are indicative
+corridors; the analysis is national-scale and illustrative. The destinations are
 gas-network nodes used as transport end points; no CO₂ export, injection or storage
 capacity is implied. These are demonstrations of the software with the stated inputs; they
-are not a reproduction of the published results, whose inputs and settings differ.
+are new case studies, not a reproduction of the published results, whose inputs and
+settings differ.
 
 ## Documentation
 

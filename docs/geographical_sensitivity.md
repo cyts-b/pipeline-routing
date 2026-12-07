@@ -2,8 +2,9 @@
 
 How much do the designed networks depend on the geographic inputs and on the routing
 settings? One-at-a-time variants of the default German surface and routing configuration
-were routed and optimised with the default A+B search for two networks to Dornum: 36
-cement clinker installations and 81 cement and lime installations. Each variant is compared
+were routed and optimised with the A+B search (radius 3, routed-length initial tree, the
+configuration at the time of the experiment) for two networks to Dornum: 36 cement clinker
+installations and 81 cement and lime installations. Each variant is compared
 with the reference on four levels:
 
 1. **cost surface**: share of cells whose multiplier changes;
@@ -27,9 +28,17 @@ their cells, and the optimised cost changes by −0.1 to +0.9 % (built length �
 The optimiser is a local search, and slightly different candidate graphs lead it to
 different local optima.
 
-**Differences in cost or length within about ±1 %, and route overlaps above about 0.8, are
-therefore not attributable to an input change.** All statements below refer to effects
-beyond this baseline.
+This baseline is an empirical observation from three perturbations of two networks, not a
+statistical threshold or a confidence interval. It describes how much a single routing and
+optimisation run can vary for reasons unrelated to the input being changed. Accordingly,
+cost or length differences of up to about 1 %, or route overlaps above about 0.8, between
+two **geographical input variants** cannot be attributed to the input change on the basis
+of one run each. The statements below describe effects that exceed this observed variation.
+
+This applies to comparisons across changed inputs and therefore changed candidate graphs.
+It does not apply to different optimisation strategies on one **identical** candidate
+graph: there, a lower objective is a genuine improvement of the same design problem,
+however small ([optimisation.md](optimisation.md)).
 
 ## Protected-area geometry
 
@@ -43,8 +52,8 @@ rasterisation, and compared with the unsimplified polygons:
 | 300 m | 0.75 M | 19 MB | 1.65 % | 2 % / 6 % | −0.38 % / +0.09 % | 0.56 / 0.59 |
 | 1000 m | 0.62 M | 17 MB | 4.66 % | 1 % / 3 % | +0.17 % / +0.52 % | 0.46 / 0.48 |
 
-Simplification hardly changes the cost of the optimised networks (within the tie
-baseline), but it moves routes: at 300 m and above the route overlap falls clearly below
+Simplification changes the cost of the optimised networks by less than the tie
+baseline, but it moves routes: at 300 m and above the route overlap falls clearly below
 the baseline. The packaged data therefore contain neither simplified nor full polygons, but
 masks rasterised from the unsimplified polygons onto the 600 m grid (all touched cells).
 These masks are exact at the modelling resolution and take 99 kB instead of 243 MB. Users
@@ -92,22 +101,24 @@ with a different grid can rasterise the original data with `prepare_data.py`.
 | Pruned cycles of 3–8 nodes (3–6) | 247 / 482 | 0.0 % / +0.1 % | 1.00 / 0.99 | 17 s / 38 s |
 
 The number of neighbours and the pruning rules change the candidate graph substantially,
-but the cost of the optimised network only within the tie-resolution baseline, and not
-monotonically: a larger candidate graph does not reliably give a cheaper network, because
+but the cost of the optimised network by amounts comparable to the tie-resolution baseline,
+and not monotonically: a larger candidate graph does not reliably give a cheaper network, because
 the heuristic search can end in a different local optimum. Without pruning the candidate
 graph is about five times larger and the run 3–4.5 times slower, with no systematic
 gain.
 
 ## Conclusions and recommendations
 
-- Network cost is robust (within about ±1 %) to the protected-area geometry, the routing
-  settings and the slope transformation; route geometry is not. Reported route
-  alignments are one of many near-equivalent alignments and should be read as corridors.
+- In these experiments, network cost changed by about 2 % or less under the protected-area
+  geometry, the routing settings and the slope transformation, comparable to the variation
+  observed under tie resolution alone; route geometry changed considerably more. Reported
+  route alignments are one of many near-equivalent alignments and should be read as
+  indicative corridors, not as planned routes.
 - The multipliers of protected areas and existing pipeline corridors, and the selection
   of pipelines that count as corridors, change both cost and routes beyond the baseline.
   They are scenario assumptions and should be reported and varied in applications.
 - Protected areas are packaged as exact masks from the unsimplified polygons; no
   simplification is applied.
-- The approved defaults are unchanged: protected-area multiplier 10 (national parks 30),
+- The surface and routing defaults are unchanged: protected-area multiplier 10 (national parks 30),
   pipeline corridors 0.25 for DN ≥ 350 mm, relative-DN slope, *k* = 14, pruning of 3–6-node
   cycles below 50 km².

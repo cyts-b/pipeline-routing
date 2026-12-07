@@ -48,8 +48,9 @@ of scale), merging flows early is rewarded and the problem is a concave minimum-
 problem: NP-hard in general, with many local optima. The optimiser is a local search
 ([optimisation.md](optimisation.md)):
 
-- **initial tree**: minimum spanning tree by routed length (or Euclidean length, routing
-  weight, unit weights);
+- **initial tree**: minimum spanning tree by straight-line distance between the edge's end
+  nodes (or routed length, routing weight, unit weights); this only selects the starting
+  point, the objective always uses routed lengths;
 - **Algorithm A**: exchange one tree edge for one non-tree edge on its fundamental cycle;
   steepest descent until no exchange improves;
 - **Algorithm B**: insert a short path of up to *r* candidate edges between tree nodes and
@@ -84,10 +85,11 @@ opposite directions (see [geographical_sensitivity.md](geographical_sensitivity.
 
 ## 7. Regional pre-assignment for several sinks
 
-`assign_emitters_to_sinks` assigns emitters to sinks by Euclidean distance with a
-capacity-dependent rule; each region is then designed separately (figure 12). This is an
-approximation that ignores shared trunk lines between regions; it is not a global
-multi-sink optimum.
+`assign_emitters_to_sinks` pre-assigns emitters to sinks by Euclidean distance with a
+capacity-dependent rule, before any routing; each region is then routed and optimised
+independently (figure 12). This is an approximate heuristic: the assignment ignores routed
+costs and the regions cannot share trunk lines. The combined result is not a multi-sink
+optimum, and no global optimality is claimed.
 
 ## 8. Assumptions and limitations
 
@@ -102,6 +104,8 @@ multi-sink optimum.
   optimal; a search stopped by a budget is reported as not converged.
 - Multipliers and cost coefficients are model inputs taken from the literature, not cost
   estimates for a specific project.
+- Route alignments on the raster are one of many near-equivalent alignments; they indicate
+  corridors, not planned routes.
 
 ## Reference
 

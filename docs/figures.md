@@ -26,7 +26,7 @@ record the optimisation and sensitivity experiments summarised in
 | 7 | `fig07_scenario_comparison` | Investment, length, cost per capacity and diameter distribution |
 | 8 | `fig08_convergence` | Gap to the best objective versus time and evaluations |
 | 9 | `fig09_b_scaling` | Algorithm B on synthetic graphs and German networks |
-| 10 | `fig10_marginal_costs` | Fixed-topology marginal investment per emitter |
+| 10 | `fig10_marginal_costs` | Fixed-topology marginal investment per installation |
 | 11 | `fig11_geographical_sensitivity` | One-at-a-time sensitivity of cost, length and routes |
 | 12 | `fig12_regional_clustering` | Regional pre-assignment to three destinations |
 

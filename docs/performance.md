@@ -11,8 +11,8 @@ counts do not.
 | Cost surface from packaged layers | ≈ 1 s | ≈ 1 s |
 | Raster graph (8-neighbour, ≈ 4 million edges) | 0.2 s | 0.2 s |
 | Least-cost paths and candidate graph | 10 s (271 pairs) | 21 s (≈ 600 pairs) |
-| Optimisation, A+B radius 3 | 0.3–0.6 s | 2–3 s |
-| Peak memory (whole process) | 0.56 GB | 0.56 GB |
+| Optimisation, A+B radius 3 (default Euclidean initial tree) | 4–7 s | 0.7–1.1 s |
+| Peak memory (whole process) | 0.56–0.59 GB | 0.59 GB |
 
 All eight scenarios of `run_case_study.py` take about 3 minutes together. The regional
 scenario (81 installations, three destinations) takes 23 s because the raster graph is
@@ -26,7 +26,7 @@ candidate graphs (180 nodes / 250 edges and 350 nodes / 480 edges):
 
 | Search | Evaluations | Time |
 |---|---|---|
-| Algorithm A from the routed-length tree | 7 × 10³ – 5 × 10⁴ | 0.05–0.6 s |
+| Algorithm A (routed-length initial tree) | 7 × 10³ – 5 × 10⁴ | 0.05–0.6 s |
 | Algorithm B, radius 3 | 8 × 10³ – 5 × 10⁴ | 0.3–2.5 s |
 | Algorithm B, radius 4 | 4 × 10⁴ – 5 × 10⁵ | 1.6–39 s |
 | Algorithm B, radius 5 (to convergence) | 4 × 10⁵ – 3 × 10⁶ | 23–286 s |

@@ -46,7 +46,7 @@ error instead of being ignored. Command-line options of `run` and `optimise` ove
 | Key | Default | Meaning |
 |---|---|---|
 | `method` | `"a+b"` | `"a"`, `"a+b"` or `"multistart"` |
-| `initial_tree` | `"length"` | MST weight: `"length"`, `"euclidean"`, `"routing_weight"`, `"unit"` |
+| `initial_tree` | `"euclidean"` | Weight of the initial minimum spanning tree: `"euclidean"` (straight-line distance between end nodes; falls back to `"length"` with a warning if the graph has neither `euclidean` edge attributes nor `x`/`y` node coordinates), `"length"` (routed length), `"routing_weight"`, `"unit"`. The objective always uses routed length |
 | `strategy` | `"steepest"` | `"steepest"` or `"first"` improvement |
 | `relative_tolerance` | 10⁻¹² | Minimum relative improvement of an accepted move |
 | `a_time_limit`, `a_max_evaluations` | 600 s, 5 × 10⁷ | Budget of the initial Algorithm A stage |
@@ -60,7 +60,7 @@ error instead of being ignored. Command-line options of `run` and `optimise` ove
 | `b_skip_redundant` | true | Skip trees already covered by a converged Algorithm A (exact) |
 | `multistart_starts` | 10 | Starts including the unperturbed one |
 | `multistart_seed` | 0 | Seed of the perturbations |
-| `multistart_perturbation` | 0.3 | Initial weights × U(1 − *p*, 1 + *p*) |
+| `multistart_perturbation` | 0.5 | Initial-tree weights × U(1 − *p*, 1 + *p*) for every start after the unperturbed start 0 |
 | `multistart_time_limit`, `multistart_max_evaluations` | 60 s, none | Budget of the additional starts |
 
 A budget value of `None` in Python (or `--no-limits` on the command line) removes the

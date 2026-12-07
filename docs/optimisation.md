@@ -12,7 +12,13 @@ globally optimal.
 ## Algorithms
 
 **Initial tree.** Minimum spanning tree under one of four edge weights (`initial_tree`):
-routed length (default), Euclidean length, routing weight, or unit weights.
+straight-line (Euclidean) distance between the edge's end nodes (default), routed length,
+routing weight, or unit weights. The weight only selects the starting tree: the objective is
+always evaluated with routed lengths, and Algorithm B's inserted paths use `b_path_weight`
+(routed length by default). The Euclidean distance comes from an edge attribute `euclidean`
+or from node coordinates `x`/`y`. For a graph with neither, the routed length is used for
+the initial tree instead and a warning is issued; the weight actually used is reported as
+`initial_tree_weight` in the result summary.
 
 **Algorithm A (edge exchange).** For every non-tree edge, adding it closes one fundamental
 cycle; removing any other cycle edge gives a neighbouring tree. A evaluates all such
@@ -33,9 +39,11 @@ exchange on the way is worse. Neighbourhood rules:
   nodes are within reach, but not beyond `b_max_radius`.
 
 **Multi-start A.** Start 0 is the unperturbed initial tree; start *s* builds the initial
-tree from weights multiplied by factors drawn uniformly from [1 − *p*, 1 + *p*] (seeded,
-default *p* = 0.3) and runs A from it. The best local optimum is returned. The first *n*
-starts of a longer run are identical to an *n*-start run.
+tree from the initial-tree weights multiplied by factors drawn uniformly from
+[1 − *p*, 1 + *p*] (`multistart_perturbation`, default *p* = 0.5; random generator seeded
+by `seed`) and runs A from it. The best local optimum is returned, so the result is never
+worse than the unperturbed start. The first *n* starts of a longer run are identical to an
+*n*-start run with the same seed.
 
 **Budgets.** Each stage has a time limit and an evaluation limit, and B has a cap on the
 trees evaluated per inserted path (`b_max_trees_per_path`). Defaults: A 600 s / 5 × 10⁷;
@@ -52,15 +60,26 @@ edges.
 
 ## Benchmarks on the German networks
 
-Six networks: 36 cement clinker installations (180 nodes, 250 candidate edges) and 81
-cement and lime installations (≈ 355 nodes, ≈ 480 edges), each to Dornum, Zevenaar/Elten
-and Lubmin. Each configuration ran in a fresh process; times are single-core. Full tables:
-`case_studies/germany/results/optimisation_benchmarks.csv`, `multistart_summary.csv`,
-`multistart_variants.csv`, `equal_budget.csv`, `hybrid_summary.csv`.
+Six networks: 36 cement clinker installations at 32 distinct locations (32 supply nodes;
+180–182 candidate nodes, ≈ 250 candidate edges) and 81 cement and lime installations at 68
+distinct locations (68 supply nodes; 351–356 candidate nodes, ≈ 480 edges), each to Dornum,
+Zevenaar/Elten and Lubmin. Installations that share a location (the same plant site or the
+same postcode centroid) are merged into one supply node; their individual identities and
+supplies are kept in the outputs. Each configuration ran in a fresh process; times are
+single-core. Full tables: `case_studies/germany/results/optimisation_benchmarks.csv`,
+`multistart_summary.csv`, `multistart_variants.csv`, `equal_budget.csv`,
+`hybrid_summary.csv`, `default_validation.csv`.
+
+The benchmarks in the following subsections were run with a routed-length initial tree and,
+for multi-start, *p* = 0.3 (column `initial_tree` in the tables). These were the defaults
+at the time; the comparison that led to the current defaults is summarised under
+[Current defaults](#current-defaults). The results come from six networks of one case study
+and should not be generalised beyond graphs of this kind.
 
 ### Algorithm B neighbourhood
 
-Improvement over A (from the routed-length tree), default B budget unless marked:
+Improvement over A (both from the routed-length initial tree), default B budget unless
+marked:
 
 | Network | r2 | r3 (default) | r4 | r5 | grow 3→6 | r5, 900 s | r6, 900 s |
 |---|---|---|---|---|---|---|---|
@@ -90,12 +109,12 @@ found. All other entries converged.
 
 | Start | 36 → Dornum | 36 → Z/E | 36 → Lubmin | 81 → Dornum | 81 → Z/E | 81 → Lubmin |
 |---|---|---|---|---|---|---|
-| Routed length (default), A | 1.4829 | 1.4212 | 1.6479 | 2.0770 | 1.9784 | 2.2533 |
-| Euclidean length, A | **1.4707** | **1.4122** | 1.6393 | 2.0689 | 1.9692 | 2.2439 |
+| Routed length, A | 1.4829 | 1.4212 | 1.6479 | 2.0770 | 1.9784 | 2.2533 |
+| Euclidean (current default), A | **1.4707** | **1.4122** | 1.6393 | 2.0689 | 1.9692 | 2.2439 |
 | Routing weight, A | 1.4714 | 1.4129 | 1.6417 | 2.0780 | 1.9808 | 2.2217 |
 | Unit weights, A | 1.5288 | 1.5223 | 1.8534 | 2.1629 | 2.0891 | 2.4998 |
 | Routed length, A+B r3 | 1.4826 | 1.4208 | 1.6448 | 2.0654 | **1.9624** | 2.2469 |
-| Euclidean length, A+B r3 | **1.4707** | **1.4122** | **1.6365** | **2.0636** | **1.9624** | 2.2439 |
+| Euclidean (current default), A+B r3 | **1.4707** | **1.4122** | **1.6365** | **2.0636** | **1.9624** | 2.2439 |
 | Routing weight, A+B r3 | 1.4714 | 1.4129 | 1.6369 | 2.0670 | 1.9808 | **2.2114** |
 
 Objective in bn EUR. The Euclidean-length start gave the best A+B result on five of six
@@ -105,7 +124,7 @@ weights give the worst A result; B gains most from them (2–11 %), and on one n
 
 ### Multi-start A
 
-| Network | 10 starts | 100 starts | 1000 starts | Time per start | Distinct optima in 1000 |
+| Network | 10 starts | 100 starts | 1000 starts | Time per start | Distinct built networks in 1000 |
 |---|---|---|---|---|---|
 | 36 → Dornum | −0.80 % | −1.06 % | −1.12 % | 0.08 s | 129 |
 | 36 → Zevenaar/Elten | −0.61 % | −0.61 % | −0.61 % | 0.09 s | 42 |
@@ -114,12 +133,16 @@ weights give the worst A result; B gains most from them (2–11 %), and on one n
 | 81 → Zevenaar/Elten | +0.09 % | 0.00 % | 0.00 % | 0.6 s | 233 |
 | 81 → Lubmin | −1.49 % | −1.67 % | −1.91 % | 0.55 s | 417 |
 
-Change relative to A+B radius 3 (negative = cheaper); *p* = 0.3. Distinct optima are
-counted by objective value; every start ended in a different spanning tree because
-zero-flow branches vary at no cost. With 200 starts, *p* = 0.5 matched or beat *p* = 0.3 on every
-network and Euclidean-weight starts on five of six; *p* = 0.1 was weaker (too little
-diversification). The cheapest network for 81 → Lubmin (2.2022 bn EUR, 2.0 % below A+B)
-came from 200 starts at *p* = 0.5 and from Euclidean starts.
+Change relative to A+B radius 3 (negative = cheaper); routed-length starts, *p* = 0.3.
+Three counts are distinguished: every start ended in a different **complete spanning tree**
+(1000 of 1000), because the routing of zero-flow branches varies at no cost; the number of
+different **built networks** (the sets of edges that carry flow) is much smaller (last
+column); and the number of different **objective values** equals the number of built
+networks in every run recorded here (`multistart_summary.csv`, `multistart_variants.csv`).
+With 200 starts, *p* = 0.5 matched or beat *p* = 0.3 on every network and Euclidean-weight
+starts on five of six; *p* = 0.1 was weaker (too little diversification). The cheapest
+network for 81 → Lubmin (2.2022 bn EUR, 2.0 % below A+B) came from 200 starts at *p* = 0.5
+and from Euclidean starts.
 
 ### Hybrid (multi-start, then B on the best distinct optima)
 
@@ -132,6 +155,8 @@ first 10, 100 and 1000 starts (211 runs, 209 converged, 2 stopped by the time li
   pool's best by up to 0.29 % for 5–11 s extra. For 81 → Lubmin, 10 starts plus B (≈ 15 s)
   found a network that multi-start alone did not reach within 250 starts (120 s).
 - On the 36-installation networks the hybrid never beat its own pool's best.
+- At equal budgets on the larger networks the hybrid can be the best strategy: with 60 s
+  for 81 → Lubmin it found the cheapest network of all strategies (table below).
 
 ### Equal budgets
 
@@ -160,11 +185,35 @@ not a general guarantee.
   graphs with a few emitters when they are given enough budget to converge (here 30–300 s);
   check the stop reason, because a time-limited larger neighbourhood can be worse than
   radius 3.
-- **Multi-start A** was the most effective use of additional computation on all six
-  networks: 100 starts (≈ 10 s for 36 installations, ≈ 1 min for 81) reached within 0.35 %
-  of the best found. Use *p* = 0.3–0.5.
+- **Multi-start A** found cheaper networks than A+B at radius 3 on five of the six
+  networks within 100 starts (by 0.07–1.67 %; equal on the sixth) (≈ 10 s for 36 installations, ≈ 1 min for 81), and reached
+  within 0.35 % of the best found on all six. On two of the 81-installation networks it
+  gained less than 0.1 % over A+B, and at equal budgets on the larger networks the hybrid
+  below did better. Multi-start A is therefore a good use of additional computation here,
+  not a replacement for B in general.
 - **Multi-start followed by B** adds little after many starts, but is a cheap complement to
   a small number of starts on denser graphs.
-- **Euclidean-length initial trees** were better than routed-length trees on five of six
-  networks. The default remains the routed length; select `initial_tree = "euclidean"` or a
-  multi-start search where solution quality matters.
+- **Euclidean initial trees** (the default) were better than routed-length trees on five of
+  six networks.
+- Small differences between strategies on one fixed candidate graph are genuine differences
+  in the objective, even when they are smaller than the variation caused by geographical
+  inputs ([geographical_sensitivity.md](geographical_sensitivity.md)).
+
+## Current defaults
+
+The defaults `initial_tree = "euclidean"` and `multistart_perturbation = 0.5` were adopted
+after the benchmarks above. Both together were checked against the previous configuration
+(routed-length start, *p* = 0.3) on the six networks (`default_validation.csv`, bn EUR):
+
+| Network | A+B, previous | A+B, current | 10 starts, previous | 10 starts, current | 100 starts, previous | 100 starts, current |
+|---|---|---|---|---|---|---|
+| 36 → Dornum | 1.48257 | 1.47070 | 1.47070 | 1.47070 | 1.46687 | 1.46595 |
+| 36 → Zevenaar/Elten | 1.42083 | 1.41216 | 1.41216 | 1.41216 | 1.41216 | 1.41216 |
+| 36 → Lubmin | 1.64479 | 1.63650 | 1.62783 | 1.62386 | 1.62189 | 1.62189 |
+| 81 → Dornum | 2.06538 | 2.06357 | 2.06384 | 2.06357 | 2.06384 | 2.06357 |
+| 81 → Zevenaar/Elten | 1.96236 | 1.96236 | 1.96418 | 1.96237 | 1.96237 | 1.96236 |
+| 81 → Lubmin | 2.24694 | 2.24391 | 2.21349 | 2.21260 | 2.20950 | 2.20769 |
+
+The current defaults gave an equal or lower objective in all 36 comparisons (A+B by up to
+0.8 %, multi-start by up to 0.2 %); all trees were verified by full recomputation. The
+historical benchmark tables above keep their original configuration.
