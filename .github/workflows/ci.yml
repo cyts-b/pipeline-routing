@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up uv and Python 3.12
+        uses: astral-sh/setup-uv@v10.4.2
+        with:
+          python-version: "3.12"
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install locked dependencies
+        run: uv sync --locked
+
+      - name: Ruff lint
+        run: uv run ruff check .
+
+      - name: Ruff format check
+        run: uv run ruff format --check .
+
+      - name: Tests
+        run: uv run pytest
+
+      - name: CLI smoke test
+        run: |
+          uv run pipeline-routing --version
+          uv run pipeline-routing --help
+          uv run pipeline-routing run --help
+
+      - name: Synthetic example outside the working directory
+        run: |
+          out="$RUNNER_TEMP/example"
+          uv run pipeline-routing example --out "$out"
+          test -s "$out/summary.json"
+          test -s "$out/ab/network.gpkg"
+
+      - name: German subset scenario
+        run: |
+          out="$RUNNER_TEMP/subset"
+          uv run pipeline-routing run case_studies/germany/reference_raster_subset.toml --out "$out"
+          test -s "$out/summary.json"
