@@ -94,11 +94,11 @@ marked:
 | 81 → Lubmin | 0 | 0.28 % | 0.28 % | 0.28 %† | 0.13 %* | 0.28 % (142 s) | — |
 
 \* stopped by the 60 s time limit (not converged). † enumeration capped, no improvement
-found. All other entries converged. — not run: radius 5 with 900 s was not needed where
-radius 5 had already converged within the default budget (36 → Dornum, 36 →
-Zevenaar/Elten), because a longer budget cannot change a converged search; radius 6 with
-900 s was not run on the 81-installation networks, where radius 5 with 900 s converged to
-the radius-3 result.
+found. All other entries converged. — not run. Radius 5 with 900 s was not run on 36 → Dornum
+and 36 → Zevenaar/Elten; radius 5 had already converged there within the default budget,
+and a longer budget cannot change a converged search. Radius 6 with 900 s was not run on
+the 81-installation networks; the reason is not recorded (radius 5 with 900 s converged to
+the radius-3 result there).
 
 - At radius 3, B improved the A result on all six networks (0.02–0.81 %) in 0.3–2.5 s.
 - Larger neighbourhoods paid off on the 36-installation networks: radius 5 converged within
