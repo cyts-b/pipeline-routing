@@ -5,7 +5,7 @@ Usage (from the repository root)::
     uv run python case_studies/germany/run_case_study.py [--out outputs/germany] [--force]
 
 Each scenario is written to ``<out>/<scenario>/``; scenarios with an existing
-``summary.json`` are skipped unless ``--force`` is given. About 3 minutes in total on a
+``summary.json`` are skipped unless ``--force`` is given. About 3–4 minutes in total on a
 laptop (peak memory below 1 GB). The destinations are hypothetical transport end points;
 no CO2 export, injection or storage capacity is implied.
 """

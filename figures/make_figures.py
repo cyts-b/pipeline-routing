@@ -2,15 +2,14 @@
 
 Usage (from the repository root)::
 
-    uv run pipeline-routing example --out outputs/example          # synthetic workflow
-    uv run python case_studies/germany/run_case_study.py           # German scenarios
-    uv run python figures/make_figures.py [--only fig01 fig05 ...]
+    uv run python reproduce.py                          # all inputs, then all figures
+    uv run python figures/make_figures.py [--only fig01 fig05 ...]   # once outputs/ exists
 
-Figures 1-7, 10 and 12 use the scenario outputs in ``outputs/``; figure 3 recomputes the
-construction steps of one candidate network; figures 8, 9 and 11 use the benchmark tables
-in ``case_studies/germany/results`` (optimisation and sensitivity experiments described in
-``docs/optimisation.md`` and ``docs/geographical_sensitivity.md``). Every figure is written as
-PNG (300 dpi) and PDF.
+Figures 1-3 use the packaged data only; 4-7, 10 and 12-15 the scenario outputs in
+``outputs/`` (written by ``reproduce.py``); figure 14 reruns A, A+B and multi-start A on one
+German candidate graph (about 10 s); figures 8, 9 and 11 use the benchmark tables in
+``case_studies/germany/results``. Every figure is written as PNG (300 dpi) and PDF.
+Captions and units: ``docs/figure_gallery.md``.
 """
 
 from __future__ import annotations
@@ -56,7 +55,7 @@ def surface():
 def scenario(name: str) -> dict:
     d = GER / name
     if not (d / "summary.json").exists():
-        raise SystemExit(f"missing {d}; run case_studies/germany/run_case_study.py first")
+        raise SystemExit(f"missing {d}; run `python reproduce.py`")
     g = d / "network.gpkg"
     return {
         "summary": json.loads((d / "summary.json").read_text()),
@@ -391,9 +390,7 @@ def fig04():
     from pipeline_routing.raster import load_cost_raster
 
     if not (SYN / "ab" / "network.gpkg").exists():
-        raise SystemExit(
-            "missing outputs/example; run `pipeline-routing example --out outputs/example`"
-        )
+        raise SystemExit("missing outputs/example; run `python reproduce.py`")
     r = load_cost_raster(SYN / "cost_raster.tif")
     ext = S.raster_extent_km(r)
     v = S.north_up(np.where(r.valid_mask(), r.values, np.nan), r)
@@ -778,20 +775,21 @@ MS_LABEL = "multi-start A (routed-length, p = 0.3), best so far"
 
 
 def fig08():
-    """Best objective versus computation for multi-start A and single searches."""
+    """Gap to the best objective found versus computation time, one panel per network."""
     bench = _res("optimisation_benchmarks.csv")
     curves = _res("multistart_curves.csv")
     hyb = _res("hybrid_summary.csv")
     var = _res("multistart_variants.csv")
-    fig, axs = plt.subplots(1, 2, figsize=(7.2, 3.4), sharey=True)
     marks = {
-        "A": ("o", "A from routed-length tree"),
-        "AB_r3": ("s", "A+B, radius 3, routed-length tree"),
-        "ext": ("D", "A+B, best extended neighbourhood"),
+        "A": ("o", "A"),
+        "AB_r3": ("s", "A+B, radius 3"),
+        "ext": ("D", "A+B, best larger neighbourhood"),
         "hyb": ("^", "multi-start + B (100 starts, top 20)"),
     }
-    for scen in SCEN6:
+    fig, axs = plt.subplots(2, 3, figsize=(7.2, 4.9), sharex=True)
+    for ax, scen in zip(axs.flat, SCEN6, strict=True):
         st = _scen_style(scen)
+        col = st["color"]
         b = bench[bench["scenario"] == scen]
         c = curves[curves["scenario"] == scen]
         h = hyb[(hyb["scenario"] == scen) & (hyb["pool_starts"] == 100) & (hyb["top_k"] == 20)]
@@ -810,75 +808,74 @@ def fig08():
         pts = {"A": single.loc["A"], "AB_r3": single.loc["AB_r3"]}
         if len(ext):
             pts["ext"] = ext.loc[ext["final_cost"].idxmin()]
-        for ax, xcol in ((axs[0], "time"), (axs[1], "evals")):
-            x = c["cumulative_time_s"] if xcol == "time" else c["cumulative_evaluations"]
-            ax.plot(
-                x,
-                gap(c["best_so_far"]),
-                color=st["color"],
-                ls=st["ls"],
-                lw=1.2,
-                label=st["label"] if xcol == "time" else None,
+        # best so far of multi-start A, continued to the last start
+        ax.step(
+            c["cumulative_time_s"],
+            gap(c["best_so_far"]),
+            where="post",
+            color=col,
+            lw=1.3,
+            zorder=3,
+        )
+        for k, r in pts.items():
+            ax.scatter(
+                [r["runtime_total_s"]],
+                [gap(r["final_cost"])],
+                marker=marks[k][0],
+                s=26,
+                facecolor="white",
+                edgecolor=S.INK,
+                lw=1.0,
+                zorder=5,
             )
-            for k, r in pts.items():
-                xv = (
-                    r["runtime_total_s"]
-                    if xcol == "time"
-                    else (
-                        r["evaluations_a"]
-                        + (r["evaluations_b"] if pd.notna(r["evaluations_b"]) else 0)
-                    )
-                )
-                ax.scatter(
-                    [xv],
-                    [gap(r["final_cost"])],
-                    marker=marks[k][0],
-                    s=22,
-                    facecolor="white",
-                    edgecolor=st["color"],
-                    lw=1.0,
-                    zorder=5,
-                )
-            if len(h):
-                hr = h.iloc[0]
-                xv = hr["time_total_s"] if xcol == "time" else hr["evaluations_total"]
-                ax.scatter(
-                    [xv],
-                    [gap(hr["hybrid_best"])],
-                    marker="^",
-                    s=26,
-                    color=st["color"],
-                    edgecolor=S.INK,
-                    lw=0.4,
-                    zorder=6,
-                )
-    for ax in axs:
+        if len(h):
+            hr = h.iloc[0]
+            ax.scatter(
+                [hr["time_total_s"]],
+                [gap(hr["hybrid_best"])],
+                marker="^",
+                s=30,
+                color=S.INK2,
+                edgecolor=S.INK,
+                lw=0.4,
+                zorder=6,
+            )
+        ax.axhline(0, color=S.INK2, lw=0.5, zorder=1)
         ax.set_xscale("log")
+        ax.set_xlim(0.02, 3000)
+        ax.set_ylim(-0.08, max(0.5, float(np.nanmax(gap(c["best_so_far"]))) * 1.1))
         ax.grid(True, which="major", color="#e6e6e6", lw=0.5)
         ax.set_axisbelow(True)
-    axs[0].set_xlabel("Computation time (s, sequential)")
-    axs[1].set_xlabel("Objective evaluations")
-    axs[0].set_ylabel("Gap to best objective found (%)")
-    axs[0].set_title("a  Versus computation time", loc="left")
-    axs[1].set_title("b  Versus objective evaluations", loc="left")
-    axs[0].set_ylim(bottom=-0.05)
-    mh = [
-        Line2D([], [], marker=m, ls="", mfc="white", mec=S.INK, ms=5, label=lab)
-        for k, (m, lab) in marks.items()
-        if k != "hyb"
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.set_title(
+            f"{st['label'].replace(' installations,', ' →')}\nbest {best / 1e9:.4f} bn EUR",
+            loc="left",
+            fontsize=7.5,
+        )
+    for ax in axs[1]:
+        ax.set_xlabel("Computation time (s, sequential)")
+    for ax in axs[:, 0]:
+        ax.set_ylabel("Gap to best found (%)")
+    handles = [
+        Line2D([], [], color=S.INK2, lw=1.3, label=MS_LABEL),
+        *[
+            Line2D([], [], marker=m, ls="", mfc="white", mec=S.INK, ms=5, label=lab)
+            for k, (m, lab) in marks.items()
+            if k != "hyb"
+        ],
+        Line2D([], [], marker="^", ls="", color=S.INK2, mec=S.INK, ms=5, label=marks["hyb"][1]),
     ]
-    mh.append(
-        Line2D([], [], marker="^", ls="", color=S.INK2, mec=S.INK, ms=5, label=marks["hyb"][1])
+    fig.legend(handles=handles, loc="lower center", ncol=3, bbox_to_anchor=(0.5, -0.005))
+    fig.text(
+        0.5,
+        -0.045,
+        "Benchmarks with routed-length initial trees (case_studies/germany/results). "
+        "Markers: single searches; line: best of the multi-start A starts so far.",
+        ha="center",
+        fontsize=6.5,
+        color=S.INK2,
     )
-    lh, ll = axs[0].get_legend_handles_labels()
-    fig.legend(
-        lh + [Line2D([], [], lw=1.2, color=S.INK2, label=MS_LABEL)] + mh,
-        ll + [MS_LABEL] + [m.get_label() for m in mh],
-        loc="lower center",
-        ncol=3,
-        bbox_to_anchor=(0.5, -0.02),
-    )
-    fig.subplots_adjust(bottom=0.36, wspace=0.08)
+    fig.subplots_adjust(bottom=0.2, hspace=0.42, wspace=0.22)
     return S.save(fig, "fig08_convergence")
 
 
@@ -1109,7 +1106,356 @@ def _grp(v: str) -> int:
     return 99
 
 
-FIGURES = {f"fig{i:02d}": globals().get(f"fig{i:02d}") for i in range(1, 13)}
+# ------------------------------------------------------------------ figure 13
+def fig13():
+    """Default cost surface versus the construction raster of the 2024 publication."""
+    from pipeline_routing.raster import load_cost_raster
+
+    ref = load_cost_raster(S.DATA / "construction_raster_reference.tif")
+    surf, _ = surface()
+    runs = [scenario("clinker_dornum"), scenario("reference_raster_clinker_dornum")]
+    fig, axs = plt.subplots(1, 3, figsize=(7.2, 3.7))
+    norm = LogNorm(vmin=0.25, vmax=1e3)
+    for ax, r, run, title in (
+        (axs[0], surf.raster, runs[0], "a  Default surface (this package)"),
+        (axs[1], ref, runs[1], "b  Construction raster (Yeates et al. 2024)"),
+    ):
+        im = ax.imshow(
+            S.north_up(np.where(r.valid_mask(), r.values, np.nan), r),
+            extent=S.raster_extent_km(r),
+            cmap="Purples",
+            norm=norm,
+            interpolation="nearest",
+            zorder=1,
+        )
+        built = run["net"][run["net"]["flow_t_per_year"] > 0]
+        S.draw_lines(ax, built, widths=S.diameter_width(built["diameter_m"]), zorder=3)
+        S.draw_terminals(ax, run["terms"], size_scale=8e-6, label_sinks=False)
+        o = run["summary"]["optimisation"]
+        ax.set_title(
+            f"{title}\n{o['final_cost'] / 1e9:.3f} bn EUR, "
+            f"{o['built_length_m'] / 1e3:,.0f} km built",
+            loc="left",
+            fontsize=7.5,
+        )
+    ax = axs[2]
+    S.draw_borders(ax, lw=0.35)
+    for run, col in ((runs[0], S.NETWORK), (runs[1], S.SERIES[0])):
+        built = run["net"][run["net"]["flow_t_per_year"] > 0]
+        S.draw_lines(ax, built, widths=S.diameter_width(built["diameter_m"]), color=col, alpha=0.75)
+    S.draw_terminals(ax, runs[0]["terms"], size_scale=8e-6, label_sinks=False)
+    ax.legend(
+        handles=[
+            Line2D([], [], color=S.NETWORK, lw=2, label="default surface"),
+            Line2D([], [], color=S.SERIES[0], lw=2, label="2024 construction raster"),
+        ],
+        loc="upper left",
+        fontsize=6.5,
+        frameon=True,
+        framealpha=0.85,
+        edgecolor="none",
+    )
+    ax.set_title("c  Both networks", loc="left", fontsize=7.5)
+    for ax in axs:
+        S.draw_borders(ax, lw=0.3)
+        S.map_axes(ax)
+    cb = fig.colorbar(im, ax=axs[:2], orientation="horizontal", shrink=0.6, pad=0.03, extend="max")
+    cb.set_label("Construction cost multiplier (–), log scale")
+    fig.suptitle(
+        "36 cement clinker installations → Dornum on two cost surfaces (A+B, defaults)",
+        fontsize=8.5,
+        fontweight="bold",
+    )
+    return S.save(fig, "fig13_reference_raster")
+
+
+# ------------------------------------------------------------------ figure 14
+STAGE_SCENARIO = "clinker_lubmin"
+
+
+def _stage_results():
+    """Initial tree and default A, A+B and multi-start A results of one German network."""
+    from pipeline_routing import optimise_network
+    from pipeline_routing.config import OptimisationConfig
+    from pipeline_routing.io import read_candidate_graph
+
+    g, sink = read_candidate_graph(GER / STAGE_SCENARIO / "candidate_graph.json")
+    return {
+        m: optimise_network(g, sink, config=OptimisationConfig(method=m))
+        for m in ("a", "a+b", "multistart")
+    }
+
+
+def _edge_key(u, v) -> frozenset:
+    return frozenset((str(u), str(v)))
+
+
+def _history(r) -> tuple[np.ndarray, np.ndarray]:
+    """Cumulative evaluations and objective after each improving move (best so far).
+
+    The history records the A moves of the first stage, then the improvements of B or of
+    the multi-start, whose evaluation counts are relative to that stage.
+    """
+    ev, c = [0], [r.initial_cost]
+    for h in r.history[1:]:
+        ev.append((0 if h["stage"] == "A" else r.evaluations_a) + h["evaluations_in_stage"])
+        c.append(h["cost"])
+    ev.append(r.evaluations_a + r.evaluations_b + r.evaluations_multistart)
+    c.append(r.final_cost)
+    return np.asarray(ev), np.minimum.accumulate(c)
+
+
+def fig14():
+    """Initial tree, A, A+B and multi-start A on one German network, with search histories."""
+    from pipeline_routing.evaluation import evaluate_network
+
+    res = _stage_results()
+    sc = scenario(STAGE_SCENARIO)
+    geom = {
+        _edge_key(u, v): gm
+        for u, v, gm in sc["cand"][["u", "v", "geometry"]].itertuples(index=False)
+    }
+    stored = sc["summary"]["optimisation"]["final_cost"]
+    if not np.isclose(res["a+b"].final_cost, stored, rtol=1e-9):
+        raise SystemExit(f"A+B {res['a+b'].final_cost} differs from the scenario output {stored}")
+    val = _res("default_validation.csv").set_index(["scenario", "configuration"])["final_cost"]
+    for m, conf in (("a+b", "new_ab"), ("multistart", "new_ms10")):
+        if not np.isclose(res[m].final_cost, val[(STAGE_SCENARIO, conf)], rtol=1e-9):
+            raise SystemExit(f"{m} differs from default_validation.csv ({conf})")
+
+    def built(ev):
+        rows = [(e.diameter, geom[_edge_key(e.u, e.v)]) for e in ev.edges if e.flow > 0]
+        return gpd.GeoDataFrame({"diameter_m": [d for d, _ in rows]}, geometry=[g for _, g in rows])
+
+    init_ev = evaluate_network(res["a"].initial_tree, res["a"].sink)
+    nets = [
+        ("a  Initial tree", init_ev, res["a"].initial_cost),
+        ("b  Algorithm A", res["a"].evaluation, res["a"].final_cost),
+        ("c  A+B (default)", res["a+b"].evaluation, res["a+b"].final_cost),
+        (
+            "d  Multi-start A (10 starts)",
+            res["multistart"].evaluation,
+            res["multistart"].final_cost,
+        ),
+    ]
+    ref = {_edge_key(e.u, e.v) for e in res["a"].evaluation.edges if e.flow > 0}
+    fig = plt.figure(figsize=(7.2, 4.9))
+    gs = fig.add_gridspec(2, 4, height_ratios=[1.6, 1], hspace=0.2, wspace=0.04)
+    for i, (title, ev, cost) in enumerate(nets):
+        ax = fig.add_subplot(gs[0, i])
+        S.draw_borders(ax, lw=0.3)
+        S.draw_lines(ax, sc["cand"], color="#e0e0e0", lw=0.3, zorder=2)
+        b = built(ev)
+        S.draw_lines(ax, b, widths=S.diameter_width(b["diameter_m"]))
+        if i >= 2:
+            diff = [
+                geom[_edge_key(e.u, e.v)]
+                for e in ev.edges
+                if e.flow > 0 and _edge_key(e.u, e.v) not in ref
+            ]
+            S.draw_lines(ax, gpd.GeoDataFrame(geometry=diff), color=S.SERIES[3], lw=2.6, zorder=2.5)
+        S.draw_terminals(
+            ax, sc["terms"], sink_id=S.SINK_KEYS["lubmin"], size_scale=6e-6, label_sinks=False
+        )
+        S.map_axes(ax, scalebar=(i == 0))
+        ax.set_title(f"{title}\n{cost / 1e9:.4f} bn EUR", loc="left", fontsize=7)
+    ax = fig.add_subplot(gs[1, :])
+    for (m, lab), col in zip(
+        (("a", "A"), ("a+b", "A+B (default)"), ("multistart", "multi-start A, best so far")),
+        (S.SERIES[4], S.NETWORK, S.SERIES[0]),
+        strict=True,
+    ):
+        x, y = _history(res[m])
+        wide = m == "a"  # A is the first stage of the other two; drawn wider underneath
+        ax.step(
+            x[1:],
+            y[1:] / 1e9,
+            where="post",
+            color=col,
+            lw=3.2 if wide else 1.2,
+            label=lab,
+            zorder=2 if wide else 3,
+        )
+        ax.scatter([x[-1]], [y[-1] / 1e9], color=col, s=14, zorder=5)
+    ax.set_xscale("log")
+    ax.set_xlabel("Objective evaluations (cumulative)")
+    ax.axhline(res["a"].initial_cost / 1e9, color=S.INK2, lw=0.6, ls=":")
+    ax.text(
+        _history(res["a"])[0][1],
+        res["a"].initial_cost / 1e9,
+        " initial tree",
+        va="bottom",
+        fontsize=6.5,
+        color=S.INK2,
+    )
+    ax.set_ylabel("Investment (bn EUR)")
+    ax.set_title("e  Search histories (all stages converged)", loc="left")
+    ax.grid(True, color="#e6e6e6", lw=0.5)
+    ax.spines[["top", "right"]].set_visible(False)
+    ax.legend(loc="upper right")
+    fig.legend(
+        handles=[
+            Line2D([], [], color=S.NETWORK, lw=2, label="built pipeline (width ∝ diameter)"),
+            Line2D([], [], color=S.SERIES[3], lw=3, label="edge not in the A network"),
+            Line2D([], [], color="#e0e0e0", lw=1, label="candidate edge"),
+        ],
+        loc="upper center",
+        ncol=3,
+        bbox_to_anchor=(0.5, 0.995),
+        fontsize=6.5,
+    )
+    fig.subplots_adjust(top=0.93)
+    return S.save(fig, "fig14_search_stages")
+
+
+# ------------------------------------------------------------------ figure 15
+CUSTOM = S.ROOT / "examples" / "custom_cost_model"
+CUSTOM_OUT = OUT / "custom_cost_model"
+
+
+def fig15():
+    """User-defined cost models: the documented example and power laws on the synthetic graph."""
+    sys.path.insert(0, str(CUSTOM))
+    from my_costs import power_law
+
+    from pipeline_routing import FunctionCostModel, optimise_network
+    from pipeline_routing.io import read_candidate_graph
+    from pipeline_routing.raster import load_cost_raster
+
+    if not (CUSTOM_OUT / "optimised_edges.csv").exists():
+        raise SystemExit(f"missing {CUSTOM_OUT}; run `python reproduce.py`")
+    fig, axs = plt.subplots(
+        1, 3, figsize=(7.2, 2.35), gridspec_kw={"width_ratios": [1, 1.25, 1.25]}
+    )
+    # a: documented example (CLI output)
+    ax = axs[0]
+    gj = json.loads((CUSTOM / "graph.json").read_text())
+    xy = {n["id"]: (n["x"] / 1e3, n["y"] / 1e3) for n in gj["nodes"]}
+    for e in gj["edges"]:
+        (x0, y0), (x1, y1) = xy[e["source"]], xy[e["target"]]
+        ax.plot([x0, x1], [y0, y1], color="#c8c8c8", lw=0.8, zorder=1)
+        ax.text(
+            (x0 + x1) / 2,
+            (y0 + y1) / 2,
+            f"×{e['terrain']:g}",
+            fontsize=5.5,
+            color=S.INK2,
+            ha="center",
+            va="center",
+            bbox=dict(boxstyle="round,pad=0.1", fc="white", ec="none"),
+        )
+    opt = pd.read_csv(CUSTOM_OUT / "optimised_edges.csv", dtype={"u": str, "v": str})
+    built = opt[opt["flow"] > 0]
+    qmax = built["flow"].max()
+    for r in built.itertuples():
+        (x0, y0), (x1, y1) = xy[r.u], xy[r.v]
+        ax.plot(
+            [x0, x1],
+            [y0, y1],
+            color=S.NETWORK,
+            lw=0.8 + 3.5 * r.flow / qmax,
+            zorder=2,
+            solid_capstyle="round",
+        )
+    for n in gj["nodes"]:
+        x, y = xy[n["id"]]
+        if n["id"] == gj["sink"]:
+            ax.scatter(
+                [x], [y], marker="*", s=110, color=S.SERIES[0], edgecolor=S.INK, lw=0.6, zorder=5
+            )
+        else:
+            ax.scatter(
+                [x],
+                [y],
+                s=12 + n["supply"] * 6e-5 if n["supply"] else 8,
+                facecolor="white" if n["supply"] else S.INK,
+                edgecolor=S.INK,
+                lw=0.6,
+                zorder=5,
+            )
+        lab = n["id"] + (f"\n{n['supply'] / 1e3:.0f} kt/yr" if n["supply"] else "")
+        ax.annotate(lab, (x, y), xytext=(4, 3), textcoords="offset points", fontsize=5.5, zorder=6)
+    summ = json.loads((CUSTOM_OUT / "summary.json").read_text())
+    ax.set_title(
+        f"a  Documented example\n{summ['optimisation']['final_cost'] / 1e6:.1f} M EUR",
+        loc="left",
+        fontsize=7,
+    )
+    ax.set_aspect("equal")
+    ax.margins(x=0.3, y=0.15)
+    ax.set_xticks([])
+    ax.set_yticks([])
+    # b, c: power law on the synthetic candidate graph (API)
+    g, sink = read_candidate_graph(SYN / "ab" / "candidate_graph.json")
+    gp = SYN / "ab" / "network.gpkg"
+    cand = gpd.read_file(gp, layer="candidate_edges")
+    nodes = gpd.read_file(gp, layer="nodes")
+    geom = {
+        _edge_key(u, v): gm for u, v, gm in cand[["u", "v", "geometry"]].itertuples(index=False)
+    }
+    r = load_cost_raster(SYN / "cost_raster.tif")
+    for ax, beta, letter in ((axs[1], 1.0, "b"), (axs[2], 0.6, "c")):
+        res = optimise_network(g, sink, FunctionCostModel(power_law, {"k": 1.0, "exponent": beta}))
+        ax.imshow(
+            S.north_up(np.where(r.valid_mask(), r.values, np.nan), r),
+            extent=S.raster_extent_km(r),
+            cmap="Greys",
+            norm=LogNorm(0.25, 10),
+            alpha=0.3,
+            interpolation="nearest",
+        )
+        S.draw_lines(ax, cand, color="#c8c8c8", lw=0.5, zorder=2)
+        b = [(e.flow, geom[_edge_key(e.u, e.v)]) for e in res.evaluation.edges if e.flow > 0]
+        qm = max(q for q, _ in b)
+        S.draw_lines(
+            ax,
+            gpd.GeoDataFrame(geometry=[gm for _, gm in b]),
+            widths=[0.6 + 3.5 * q / qm for q, _ in b],
+        )
+        em = nodes[nodes["kind"] == "emitter"]
+        sk = nodes[nodes["kind"] == "sink"]
+        ax.scatter(
+            em.geometry.x / 1e3,
+            em.geometry.y / 1e3,
+            s=6 + em["supply_t_per_year"] * 1.5e-5,
+            facecolor="white",
+            edgecolor=S.INK,
+            lw=0.6,
+            zorder=5,
+        )
+        ax.scatter(
+            sk.geometry.x / 1e3,
+            sk.geometry.y / 1e3,
+            marker="*",
+            s=90,
+            color=S.SERIES[0],
+            edgecolor=S.INK,
+            lw=0.6,
+            zorder=6,
+        )
+        S.map_axes(ax, S.raster_extent_km(r), scalebar=(letter == "b"))
+        kind = "linear" if beta == 1 else "concave"
+        ax.set_title(
+            f"{letter}  Power law, exponent {beta:g} ({kind})\n"
+            f"{res.evaluation.built_length / 1e3:.0f} km built, {res.a_moves + res.b_moves} moves",
+            loc="left",
+            fontsize=7,
+        )
+    fig.text(
+        0.5,
+        0.06,
+        "Line width ∝ flow (the models define no diameters). a: examples/custom_cost_model, "
+        "edge labels = terrain factor.\nb, c: synthetic candidate graph, power_law = "
+        "length × flow^exponent (my_costs.py); the linear cost has no economies of scale.",
+        ha="center",
+        fontsize=6.5,
+        color=S.INK2,
+    )
+    fig.subplots_adjust(wspace=0.12)
+    return S.save(fig, "fig15_custom_cost_model")
+
+
+FIGURES = {f"fig{i:02d}": globals().get(f"fig{i:02d}") for i in range(1, 16)}
 
 
 def main(argv: list[str] | None = None) -> None:

@@ -22,6 +22,11 @@ passed through the API ([docs/cost_models.md](docs/cost_models.md)).
 hypothetical destinations (line width ∝ inner diameter). See
 [docs/case_study_germany.md](docs/case_study_germany.md).*
 
+**[→ Figure gallery](docs/figure_gallery.md)**: all 15 figures (cost surfaces, candidate
+graphs, initial and optimised networks, algorithm comparisons, convergence, diameters,
+marginal costs, regional networks, sensitivity, user-defined cost models) with captions,
+units and regeneration instructions.
+
 ## Capabilities
 
 - **Cost surfaces** from a base raster, multiplier layers (vector or mask rasters) and a
@@ -57,13 +62,23 @@ As a library in another project: `uv add /path/to/pipeline-routing` (or `pip ins
 
 ```bash
 uv run pipeline-routing example --out outputs/example            # synthetic, ~10 s
-uv run python case_studies/germany/run_case_study.py              # German scenarios, ~3 min
-uv run python figures/make_figures.py                             # documentation figures
+uv run python case_studies/germany/run_case_study.py              # German scenarios, 3–4 min
 ```
 
 The synthetic example (60 × 90 cells, 12 emitters) writes the candidate network, networks
 optimised with A, A+B and multi-start, a three-sink regional pre-assignment, figures and a
 summary.
+
+**Reproduce everything** from the repository alone (no downloads or external data):
+
+```bash
+uv run python reproduce.py        # ~6 min, < 1 GB; checks results against the packaged reference
+```
+
+It runs the synthetic example, the German cost surface, candidate graphs and eight
+scenarios, the comparison table, the custom cost model example and all figures. The long
+optimisation benchmarks behind figures 8, 9 and 11 are not rerun; their packaged tables are
+plotted ([details](docs/figure_gallery.md#regenerating-the-figures)).
 
 ## Workflow
 
@@ -171,7 +186,8 @@ In Python, use `optimise_network(graph, sink, FunctionCostModel(power_law, {"k":
 "exponent": 0.6}))`. Algorithms A and B, multi-start, exhaustive enumeration, evaluation,
 marginal costs and exports all work with such models, and diameters are optional.
 [docs/cost_models.md](docs/cost_models.md) gives the requirements (edge additivity,
-determinism, units, zero flow), a complete example project and the security note: model
+determinism, units, zero flow), a complete example project
+([examples/custom_cost_model](examples/custom_cost_model)) and the security note: model
 files are Python code and are executed.
 
 ## Optimisation
@@ -234,7 +250,7 @@ settings differ.
 | [docs/case_study_germany.md](docs/case_study_germany.md) | German demonstration and results |
 | [docs/geographical_sensitivity.md](docs/geographical_sensitivity.md) | Sensitivity to geographic inputs and routing settings |
 | [docs/performance.md](docs/performance.md) | Runtime, memory and scaling |
-| [docs/figures.md](docs/figures.md) | All figures and how to reproduce them |
+| [docs/figure_gallery.md](docs/figure_gallery.md) | All figures, captions and how to reproduce them |
 
 ## Development
 

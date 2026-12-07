@@ -43,11 +43,16 @@ All use the default cost model, routing and A+B optimisation (radius 3, Euclidea
 tree).
 
 ```bash
-uv run python case_studies/germany/run_case_study.py        # all scenarios, ~3 min
+uv run python case_studies/germany/run_case_study.py        # all scenarios, 3–4 min
 uv run python case_studies/germany/compare_scenarios.py     # scenario_comparison.csv
 uv run pipeline-routing run case_studies/germany/cement_lime_lubmin.toml \
     --out outputs/germany/cement_lime_lubmin --figures       # a single scenario
 ```
+
+`uv run python reproduce.py` runs all of this, the custom cost model example and every
+figure, and checks the results against `case_studies/reference_results.csv`. The figure
+of the 2024 construction raster scenario is figure 13 of the
+[gallery](figure_gallery.md#figure-13--two-cost-surfaces-compared).
 
 ## Results (default settings)
 

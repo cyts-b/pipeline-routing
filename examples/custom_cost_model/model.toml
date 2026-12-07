@@ -1,0 +1,13 @@
+[cost]
+model = "my_costs.py:terrain_power_law"
+attributes = ["terrain"]          # edge attributes passed to the function
+unit = "EUR"
+flow_unit = "t/yr"
+
+[cost.parameters]
+fixed = 300.0                     # EUR per m
+coefficient = 2.0                 # EUR per m per (t/yr)**exponent
+exponent = 0.6
+
+[optimisation]
+method = "a+b"

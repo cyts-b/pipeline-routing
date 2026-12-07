@@ -87,6 +87,16 @@ The steps below create a separate project, install the package, define a power-l
 with an edge attribute, configure it in TOML, optimise from the command line and inspect
 the results.
 
+The files of steps 2–4 are packaged in
+[`examples/custom_cost_model/`](../examples/custom_cost_model/) and can be run in place
+from the repository root (result: 558.9 M EUR, 111 km; figure 15 of the
+[gallery](figure_gallery.md#user-defined-cost-models)):
+
+```bash
+uv run pipeline-routing optimise examples/custom_cost_model/graph.json \
+    --config examples/custom_cost_model/model.toml --out outputs/custom_cost_model
+```
+
 **1. Create a project and install pipeline-routing.** Replace the path with your clone of
 the repository, or use its Git URL (`"pipeline-routing @ git+https://…"`).
 

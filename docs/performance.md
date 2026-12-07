@@ -14,7 +14,7 @@ counts do not.
 | Optimisation, A+B radius 3 (default Euclidean initial tree) | 4–7 s | 0.7–1.1 s |
 | Peak memory (whole process) | 0.56–0.59 GB | 0.59 GB |
 
-All eight scenarios of `run_case_study.py` take about 3 minutes together. The regional
+All eight scenarios of `run_case_study.py` take about 3–4 minutes together. The regional
 scenario (81 installations, three destinations) takes 23 s because the raster graph is
 built once and shared by the regions. Data preparation from the original downloads
 (`prepare_data.py`, not needed to use the packaged data) takes about 1 minute and 1.6 GB.

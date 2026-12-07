@@ -1,0 +1,13 @@
+{"directed": false, "multigraph": false, "graph": {}, "sink": "S",
+ "nodes": [{"id": "S", "supply": 0, "x": 0, "y": 0},
+           {"id": "J", "supply": 0, "x": 30000, "y": 0},
+           {"id": "A", "supply": 400000, "x": 50000, "y": 15000},
+           {"id": "B", "supply": 250000, "x": 50000, "y": -15000},
+           {"id": "C", "supply": 100000, "x": 20000, "y": 25000}],
+ "edges": [{"source": "S", "target": "J", "length": 31000, "terrain": 1.0},
+           {"source": "J", "target": "A", "length": 26000, "terrain": 1.0},
+           {"source": "J", "target": "B", "length": 27000, "terrain": 1.5},
+           {"source": "A", "target": "B", "length": 31000, "terrain": 1.0},
+           {"source": "S", "target": "C", "length": 34000, "terrain": 2.0},
+           {"source": "C", "target": "A", "length": 33000, "terrain": 1.0},
+           {"source": "C", "target": "J", "length": 27000, "terrain": 1.0}]}
