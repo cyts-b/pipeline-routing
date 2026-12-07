@@ -771,31 +771,30 @@ def _scen_style(scen: str) -> dict:
     }
 
 
-MS_LABEL = "multi-start A (routed-length, p = 0.3), best so far"
+MS_SHADES = {10: "#a6cdf5", 100: "#5b9ee6", 1000: "#1b4f8f"}  # multi-start A starts
 
 
 def fig08():
-    """Gap to the best objective found versus computation time, one panel per network."""
+    """Result versus computation time of every search strategy, one panel per network."""
     bench = _res("optimisation_benchmarks.csv")
-    curves = _res("multistart_curves.csv")
+    ms = _res("multistart_summary.csv")
     hyb = _res("hybrid_summary.csv")
     var = _res("multistart_variants.csv")
-    marks = {
-        "A": ("o", "A"),
-        "AB_r3": ("s", "A+B, radius 3"),
-        "ext": ("D", "A+B, best larger neighbourhood"),
-        "hyb": ("^", "multi-start + B (100 starts, top 20)"),
+    # (marker, colour, label) per strategy; every point is the final result of one run
+    style = {
+        "A": ("o", S.INK2, "A"),
+        "AB_r3": ("s", S.NETWORK, "A+B, radius 3"),
+        "ext": ("D", S.SERIES[1], "A+B, best larger neighbourhood (converged)"),
+        "hyb": ("^", S.SERIES[2], "multi-start + B (100 starts, best 20)"),
     }
     fig, axs = plt.subplots(2, 3, figsize=(7.2, 4.9), sharex=True)
     for ax, scen in zip(axs.flat, SCEN6, strict=True):
-        st = _scen_style(scen)
-        col = st["color"]
         b = bench[bench["scenario"] == scen]
-        c = curves[curves["scenario"] == scen]
+        m = ms[(ms["scenario"] == scen) & (ms["perturbation"] == 0.3)].sort_values("starts")
         h = hyb[(hyb["scenario"] == scen) & (hyb["pool_starts"] == 100) & (hyb["top_k"] == 20)]
         best = min(
             b["final_cost"].min(),
-            c["final_cost"].min(),
+            m["best"].min(),
             var.loc[var["scenario"] == scen, "best"].min(),
             h["hybrid_best"].min() if len(h) else np.inf,
         )
@@ -804,73 +803,76 @@ def fig08():
             return 100 * (np.asarray(v, dtype=float) / best - 1)
 
         single = b[b["stage"].astype(str).isin(["1", "2", "3"])].set_index("label")
-        ext = single[single.index.str.endswith("_ext")]
-        pts = {"A": single.loc["A"], "AB_r3": single.loc["AB_r3"]}
+        ext = single[single.index.str.endswith("_ext") & single["search_converged"]]
+        pts = {
+            "A": ([single.loc["A", "runtime_total_s"]], [single.loc["A", "final_cost"]]),
+            "AB_r3": (
+                [single.loc["AB_r3", "runtime_total_s"]],
+                [single.loc["AB_r3", "final_cost"]],
+            ),
+        }
         if len(ext):
-            pts["ext"] = ext.loc[ext["final_cost"].idxmin()]
-        # best so far of multi-start A, continued to the last start
-        ax.step(
-            c["cumulative_time_s"],
-            gap(c["best_so_far"]),
-            where="post",
-            color=col,
-            lw=1.3,
-            zorder=3,
-        )
-        for k, r in pts.items():
+            e = ext.loc[ext["final_cost"].idxmin()]
+            pts["ext"] = ([e["runtime_total_s"]], [e["final_cost"]])
+        if len(h):
+            pts["hyb"] = ([h.iloc[0]["time_total_s"]], [h.iloc[0]["hybrid_best"]])
+        ymax = 0.0
+        for n, x, y in zip(m["starts"], m["cumulative_time_s"], m["best"], strict=True):
             ax.scatter(
-                [r["runtime_total_s"]],
-                [gap(r["final_cost"])],
-                marker=marks[k][0],
-                s=26,
-                facecolor="white",
+                [x],
+                gap([y]),
+                marker="o",
+                s=28,
+                color=MS_SHADES[n],
                 edgecolor=S.INK,
-                lw=1.0,
+                lw=0.5,
                 zorder=5,
             )
-        if len(h):
-            hr = h.iloc[0]
-            ax.scatter(
-                [hr["time_total_s"]],
-                [gap(hr["hybrid_best"])],
-                marker="^",
-                s=30,
-                color=S.INK2,
-                edgecolor=S.INK,
-                lw=0.4,
-                zorder=6,
-            )
+            ymax = max(ymax, float(gap(y)))
+        for k in style:
+            if k not in pts:
+                continue
+            mk, col, _ = style[k]
+            x, y = pts[k]
+            ax.scatter(x, gap(y), marker=mk, s=28, color=col, edgecolor=S.INK, lw=0.5, zorder=5)
+            ymax = max(ymax, float(np.max(gap(y))))
         ax.axhline(0, color=S.INK2, lw=0.5, zorder=1)
         ax.set_xscale("log")
         ax.set_xlim(0.02, 3000)
-        ax.set_ylim(-0.08, max(0.5, float(np.nanmax(gap(c["best_so_far"]))) * 1.1))
+        ax.set_ylim(-0.06 * max(0.5, ymax * 1.15) - 0.03, max(0.5, ymax * 1.15))
         ax.grid(True, which="major", color="#e6e6e6", lw=0.5)
         ax.set_axisbelow(True)
         ax.spines[["top", "right"]].set_visible(False)
-        ax.set_title(
-            f"{st['label'].replace(' installations,', ' →')}\nbest {best / 1e9:.4f} bn EUR",
-            loc="left",
-            fontsize=7.5,
-        )
+        lab = _scen_style(scen)["label"].replace(" installations,", " →")
+        ax.set_title(f"{lab}\nbest {best / 1e9:.4f} bn EUR", loc="left", fontsize=7.5)
     for ax in axs[1]:
         ax.set_xlabel("Computation time (s, sequential)")
     for ax in axs[:, 0]:
         ax.set_ylabel("Gap to best found (%)")
     handles = [
-        Line2D([], [], color=S.INK2, lw=1.3, label=MS_LABEL),
-        *[
-            Line2D([], [], marker=m, ls="", mfc="white", mec=S.INK, ms=5, label=lab)
-            for k, (m, lab) in marks.items()
-            if k != "hyb"
-        ],
-        Line2D([], [], marker="^", ls="", color=S.INK2, mec=S.INK, ms=5, label=marks["hyb"][1]),
+        Line2D([], [], marker=mk, ls="", color=col, mec=S.INK, mew=0.5, ms=5, label=lab)
+        for mk, col, lab in style.values()
+    ]
+    handles[2:2] = [
+        Line2D(
+            [],
+            [],
+            marker="o",
+            ls="",
+            color=c,
+            mec=S.INK,
+            mew=0.5,
+            ms=5,
+            label=f"multi-start A, {n} starts",
+        )
+        for n, c in MS_SHADES.items()
     ]
     fig.legend(handles=handles, loc="lower center", ncol=3, bbox_to_anchor=(0.5, -0.005))
     fig.text(
         0.5,
         -0.045,
-        "Benchmarks with routed-length initial trees (case_studies/germany/results). "
-        "Markers: single searches; line: best of the multi-start A starts so far.",
+        "Each point is the final result of one benchmark run, at its total run time "
+        "(routed-length initial trees; multi-start perturbation 0.3).",
         ha="center",
         fontsize=6.5,
         color=S.INK2,

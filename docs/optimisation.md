@@ -94,7 +94,11 @@ marked:
 | 81 → Lubmin | 0 | 0.28 % | 0.28 % | 0.28 %† | 0.13 %* | 0.28 % (142 s) | — |
 
 \* stopped by the 60 s time limit (not converged). † enumeration capped, no improvement
-found. All other entries converged.
+found. All other entries converged. — not run: radius 5 with 900 s was not needed where
+radius 5 had already converged within the default budget (36 → Dornum, 36 →
+Zevenaar/Elten), because a longer budget cannot change a converged search; radius 6 with
+900 s was not run on the 81-installation networks, where radius 5 with 900 s converged to
+the radius-3 result.
 
 - At radius 3, B improved the A result on all six networks (0.02–0.81 %) in 0.3–2.5 s.
 - Larger neighbourhoods paid off on the 36-installation networks: radius 5 converged within
@@ -163,7 +167,10 @@ first 10, 100 and 1000 starts (211 runs, 209 converged, 2 stopped by the time li
 
 ### Equal budgets
 
-Best objective within a sequential time budget (bn EUR; full table in `equal_budget.csv`):
+Best objective within a sequential time budget (bn EUR; full table in `equal_budget.csv`).
+— means that no run of that strategy finished within the budget, so there is no result
+(for example, radius 4 took 28 s on 36 → Lubmin; the hybrid needs its multi-start pool and
+the B refinements to finish). Bold: best in the row.
 
 | Budget | Network | A | A+B r3 | best A+B, larger radius | Multi-start A | Hybrid |
 |---|---|---|---|---|---|---|

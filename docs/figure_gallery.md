@@ -121,16 +121,19 @@ All searches converged. Recomputed from `outputs/germany/clinker_lubmin/candidat
 in about 10 s; the A+B and multi-start costs are checked against the scenario output and
 the current-default rows of `case_studies/germany/results/default_validation.csv`.
 
-### Figure 8 — Convergence on the six German networks
+### Figure 8 — Result versus computation time on the six German networks
 ![Convergence](figures/fig08_convergence.png)
 
-Gap to the best objective found on each network versus sequential computation time.
-Line: best so far of multi-start A (routed-length initial tree, perturbation 0.3);
-markers: single A, A+B at radius 3, the best A+B with a larger neighbourhood, and
-multi-start followed by B (100 starts, best 20 refined). From the packaged benchmark tables
-`optimisation_benchmarks.csv`, `multistart_curves.csv`, `multistart_variants.csv` and
-`hybrid_summary.csv` (evaluation counts are in the same tables). These benchmarks used the
-earlier routed-length initial trees; see [optimisation.md](optimisation.md).
+Gap to the best objective found on each network versus sequential computation time, for
+every search strategy of the benchmarks. Each point is the final result of one run at its
+total run time: A; A+B at radius 3; the best converged A+B with a larger neighbourhood;
+multi-start A with 10, 100 and 1000 starts (light to dark blue); multi-start followed by B
+(100 starts, best 20 refined). The best objective in the panel title is the lowest found
+in any benchmark run on that network. From the packaged tables
+`optimisation_benchmarks.csv`, `multistart_summary.csv`, `multistart_variants.csv` and
+`hybrid_summary.csv`, which record final results only (not the progress within a run; for
+that, see figure 14). These benchmarks used the earlier routed-length initial trees and
+multi-start perturbation 0.3; see [optimisation.md](optimisation.md).
 
 ### Figure 9 — Algorithm B scaling
 ![B scaling](figures/fig09_b_scaling.png)

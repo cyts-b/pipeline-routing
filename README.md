@@ -201,7 +201,8 @@ time and evaluation budgets (defaults: A 600 s; B 60 s, 3 × 10⁶ evaluations) 
 whether it converged or which limit stopped it.
 
 ![Convergence](docs/figures/fig08_convergence.png)
-*Gap to the best objective found versus computation on the six German networks.*
+*Gap to the best objective found versus computation time on the six German networks; each
+point is the final result of one benchmark run.*
 
 In benchmarks on the six German networks (routed-length initial trees), B at radius 3
 improved the A result in every case (0.02–0.8 %; up to 1.2 % with larger neighbourhoods
