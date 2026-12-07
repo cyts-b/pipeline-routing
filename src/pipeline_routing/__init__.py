@@ -18,7 +18,7 @@ from .routing import least_cost_paths, nearest_pairs
 from .surface import LayerSpec, SlopeConfig, build_cost_surface, build_cost_surface_from_config
 from .workflow import run_scenario, run_workflow
 
-__version__ = "0.1.0"
+__version__ = "1.0.0"
 
 __all__ = [
     "CandidateNetwork",

@@ -4,7 +4,7 @@ message: >-
   software itself.
 title: "pipeline-routing: geographical pipeline routing and flow-dependent network optimisation"
 type: software
-version: 0.1.0
+version: 1.0.0
 authors:
   - family-names: Yeates
     given-names: Christopher
@@ -16,7 +16,9 @@ keywords:
 abstract: >-
   Python package for construction cost surfaces, least-cost pipeline routing on raster
   graphs, candidate network construction, flow-dependent minimum-cost tree optimisation
-  and pipeline construction cost assessment for point-to-sink transport networks.
+  and pipeline construction cost assessment for point-to-sink transport networks. The
+  included German case studies are new demonstrations of the software; they do not
+  reproduce the results of the article.
 preferred-citation:
   type: article
   authors:
