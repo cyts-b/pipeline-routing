@@ -12,7 +12,10 @@ The package implements and extends the method of
 > https://doi.org/10.1016/j.ijggc.2024.104225
 
 for arbitrary regions: any projected cost raster (or the layers to build one), any set of
-emitters and one sink per network.
+emitters and one sink per network. The edge cost is replaceable. Besides the built-in
+CO₂ pipeline construction cost, the optimiser accepts **user-defined edge cost models**:
+Python functions or classes of flow, length and edge attributes, configured in TOML or
+passed through the API ([docs/cost_models.md](docs/cost_models.md)).
 
 ![German cement and lime network](docs/figures/fig06_cement_lime_networks.png)
 *Optimised networks for 81 German cement clinker and lime installations to three
@@ -135,6 +138,41 @@ print(w.optimisation.final_cost, w.optimisation.search_converged)
 (`build_cost_surface`, `build_raster_graph`, `build_candidate_network`,
 `optimise_network`, `evaluate_network`, `marginal_emitter_costs`,
 `assign_emitters_to_sinks`) are public and documented in their docstrings.
+
+## User-defined cost models
+
+Any edge-additive cost can replace the built-in pipeline cost without changing the
+package: for example a power law, a minimum built length, or a cost that depends on
+terrain or the raster routing weight. Write a function in your own project:
+
+```python
+# my_costs.py
+def power_law(flow, length, k, exponent):
+    return k * length * flow**exponent
+```
+
+and name it in the configuration:
+
+```toml
+[cost]
+model = "my_costs.py:power_law"   # relative to this TOML file
+unit = "EUR"
+
+[cost.parameters]
+k = 1.0
+exponent = 0.6
+```
+
+```bash
+uv run pipeline-routing optimise graph.json --config model.toml --out results
+```
+
+In Python, use `optimise_network(graph, sink, FunctionCostModel(power_law, {"k": 1.0,
+"exponent": 0.6}))`. Algorithms A and B, multi-start, exhaustive enumeration, evaluation,
+marginal costs and exports all work with such models, and diameters are optional.
+[docs/cost_models.md](docs/cost_models.md) gives the requirements (edge additivity,
+determinism, units, zero flow), a complete example project and the security note: model
+files are Python code and are executed.
 
 ## Optimisation
 

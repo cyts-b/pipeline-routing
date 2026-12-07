@@ -9,6 +9,9 @@ this is a concave minimum-cost network design problem: NP-hard, with many local 
 package uses local search; the results are local optima, and no result is claimed to be
 globally optimal.
 
+The pipeline cost is the default. Every algorithm below works with any user-defined
+edge-additive cost of flow, length and edge attributes ([cost_models.md](cost_models.md)).
+
 ## Algorithms
 
 **Initial tree.** Minimum spanning tree under one of four edge weights (`initial_tree`):

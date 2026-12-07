@@ -1,6 +1,6 @@
 [project]
 name = "pipeline-routing"
-version = "1.0.0"
+version = "1.1.0"
 description = "Geographical pipeline routing, candidate network construction, flow-dependent network optimisation and pipeline construction cost assessment"
 readme = "README.md"
 requires-python = ">=3.12"
