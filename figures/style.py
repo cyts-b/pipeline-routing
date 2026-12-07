@@ -68,7 +68,9 @@ def save(fig, name: str, formats=("png", "pdf")) -> list[Path]:
     out = []
     for fmt in formats:
         p = FIGDIR / f"{name}.{fmt}"
-        fig.savefig(p, bbox_inches="tight", pad_inches=0.03)
+        # no creation date in the PDF, so that unchanged figures are byte-identical
+        meta = {"CreationDate": None} if fmt == "pdf" else None
+        fig.savefig(p, bbox_inches="tight", pad_inches=0.03, metadata=meta)
         out.append(p)
     plt.close(fig)
     return out

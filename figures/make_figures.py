@@ -676,7 +676,7 @@ def fig10():
         "(EUR per t CO$_2$/yr; not levelised)"
     )
     fig.suptitle(
-        "Marginal emitter costs, 81 cement clinker and lime installations "
+        "Marginal costs per installation, 81 cement clinker and lime installations "
         "(fixed optimised topology)",
         fontsize=8.5,
         fontweight="bold",
@@ -774,6 +774,9 @@ def _scen_style(scen: str) -> dict:
     }
 
 
+MS_LABEL = "multi-start A (routed-length, p = 0.3), best so far"
+
+
 def fig08():
     """Best objective versus computation for multi-start A and single searches."""
     bench = _res("optimisation_benchmarks.csv")
@@ -783,7 +786,7 @@ def fig08():
     fig, axs = plt.subplots(1, 2, figsize=(7.2, 3.4), sharey=True)
     marks = {
         "A": ("o", "A from routed-length tree"),
-        "AB_r3": ("s", "A+B, radius 3 (default)"),
+        "AB_r3": ("s", "A+B, radius 3, routed-length tree"),
         "ext": ("D", "A+B, best extended neighbourhood"),
         "hyb": ("^", "multi-start + B (100 starts, top 20)"),
     }
@@ -869,8 +872,8 @@ def fig08():
     )
     lh, ll = axs[0].get_legend_handles_labels()
     fig.legend(
-        lh + [Line2D([], [], lw=1.2, color=S.INK2, label="multi-start A, best so far")] + mh,
-        ll + ["multi-start A, best so far"] + [m.get_label() for m in mh],
+        lh + [Line2D([], [], lw=1.2, color=S.INK2, label=MS_LABEL)] + mh,
+        ll + [MS_LABEL] + [m.get_label() for m in mh],
         loc="lower center",
         ncol=3,
         bbox_to_anchor=(0.5, -0.02),
@@ -894,9 +897,9 @@ def fig09():
         axs[1].scatter(d["m"], d["b_improvement_pct"], **kw)
     for grp, mk in (("clinker", "o"), ("cement_lime", "^")):
         g = r3[r3["scenario"].str.startswith(grp)]
-        lab = f"German, {'36' if grp == 'clinker' else '81'} installations"
+        lab = f"German, {'36' if grp == 'clinker' else '81'} installations (routed-length tree)"
         axs[0].scatter(
-            g["n_edges"],
+            g["candidate_edges"],
             g["runtime_b_s"],
             marker=mk,
             s=30,
@@ -907,7 +910,7 @@ def fig09():
             label=lab,
         )
         axs[1].scatter(
-            g["n_edges"],
+            g["candidate_edges"],
             g["b_gain_pct"],
             marker=mk,
             s=30,
@@ -968,7 +971,7 @@ def fig09():
     ax.axvline(4.5, color=S.INK2, lw=0.6, ls=":")
     ax.set_xlabel("B radius:  default budget  |  extended")
     ax.set_ylabel("Improvement over A (%)")
-    ax.set_title("c  German networks by neighbourhood", loc="left")
+    ax.set_title("c  German, routed-length tree", loc="left")
     for a_ in axs:
         a_.grid(True, color="#e6e6e6", lw=0.5)
         a_.set_axisbelow(True)
@@ -1087,8 +1090,8 @@ def fig11():
     fig.text(
         0.01,
         -0.07,
-        "Destination Dornum; defaults in parentheses. Every variant is "
-        "routed and optimised with the default A+B search.\nRoute overlap: Jaccard index "
+        "Destination Dornum; defaults in parentheses. Every variant is routed and optimised "
+        "with A+B (radius 3, routed-length initial tree).\nRoute overlap: Jaccard index "
         "of the raster cells of the built networks.",
         fontsize=7,
         color=S.INK2,
