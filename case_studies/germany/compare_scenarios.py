@@ -51,7 +51,9 @@ def row(out: Path, name: str) -> dict | None:
     return {
         "scenario": name,
         "destination": s["scenario"]["sink"],
-        "emitters": s["scenario"]["n_emitters"],
+        "installations": s["scenario"]["n_emitters"],
+        # installations at identical coordinates share one terminal and supply node
+        "supply_nodes": cand["n_terminal_nodes"] - 1,
         "supply_mt_per_year": supply / 1e6,
         "candidate_nodes": cand["candidate_nodes"],
         "candidate_edges": cand["candidate_edges"],
@@ -85,7 +87,8 @@ def main(argv: list[str] | None = None) -> None:
             t[
                 [
                     "scenario",
-                    "emitters",
+                    "installations",
+                    "supply_nodes",
                     "candidate_edges",
                     "built_length_km",
                     "investment_bn",
